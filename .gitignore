@@ -1,0 +1,13 @@
+# Simulation and build outputs
+sim/
+build/
+obj_dir/
+*.vvp
+*.vcd
+*.fst
+*.o
+*.elf
+*.bin
+__pycache__/
+*.pyc
+*~

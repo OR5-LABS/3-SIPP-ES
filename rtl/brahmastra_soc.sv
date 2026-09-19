@@ -20,7 +20,8 @@ module brahmastra_soc
   parameter int unsigned DRAM_WORDS = 8192,
   parameter logic [XLEN-1:0] PQC_BASE    = 32'h1000_0000,
   parameter logic [XLEN-1:0] TOHOST_ADDR = 32'h2000_0000,
-  parameter logic [XLEN-1:0] DRAM_BASE   = 32'h8000_0000
+  parameter logic [XLEN-1:0] DRAM_BASE   = 32'h8000_0000,
+  parameter logic [XLEN-1:0] RESET_PC    = 32'h0000_0000
 )(
   input  logic              clk,
   input  logic              rst,
@@ -43,7 +44,7 @@ module brahmastra_soc
   logic            cap_fault;
   logic [XLEN-1:0] cap_fault_addr;
 
-  brahmastra_core u_core (
+  brahmastra_core #(.RESET_PC(RESET_PC)) u_core (
     .clk(clk), .rst(rst),
     .imem_addr(imem_addr), .imem_rdata(imem_rdata),
     .dmem_addr(dmem_addr), .dmem_re(dmem_re), .dmem_we(dmem_we),

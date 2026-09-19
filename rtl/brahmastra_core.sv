@@ -38,6 +38,14 @@
 //       brahmastra_soc.sv at 0x1000_0000 (this core issues ordinary loads/stores
 //       to it; the capability window is opened to cover it in the smoke).
 //
+//   PRIVILEGED STATE — machine mode only (no U/S mode, no PMP, no virtual
+//   memory). Zicsr provides the M-mode CSRs (mstatus/misa/mie/mtvec/mscratch/
+//   mepc/mcause/mtval/mip, mcycle(h)/minstret(h) and their read-only cycle/
+//   instret aliases, mvendorid/marchid/mimpid/mhartid); ECALL, EBREAK, illegal
+//   instructions and misaligned data/fetch addresses trap to mtvec, and MRET
+//   returns through mepc. The capability fault of (b) keeps its own dedicated
+//   TRAP_VECTOR and takes priority over a misaligned-address exception.
+//
 //   Custom-0 (0x0B) encoding used by this core:
 //     funct3=0 funct7=0 : BDOT    rd,rs1,rs2   int8x4 signed fused dot-product
 //     funct3=0 funct7=1 : BSAT    rd,rs1,rs2   saturating signed 32-bit add
@@ -53,7 +61,8 @@
 module brahmastra_core
   import gandiva_pkg::*;
 #(
-  parameter logic [XLEN-1:0] TRAP_VECTOR = 32'h0000_0004  // cap-fault handler PC
+  parameter logic [XLEN-1:0] TRAP_VECTOR = 32'h0000_0004, // cap-fault handler PC
+  parameter logic [XLEN-1:0] RESET_PC    = 32'h0000_0000  // PC out of reset
 )(
   input  logic              clk,
   input  logic              rst,
@@ -158,6 +167,7 @@ module brahmastra_core
   logic      is_branch, is_jal, is_jalr, is_lui, is_auipc;
   logic      is_load, is_store, is_op, is_opimm, is_system, is_mext;
   logic      is_brahma;
+  logic      is_csr, is_ecall, is_ebreak, is_mret;
   br_op_e    br_op;
   logic      wr_rd;
   logic      illegal;
@@ -170,6 +180,7 @@ module brahmastra_core
     is_lui      = 1'b0; is_auipc = 1'b0;
     is_load     = 1'b0; is_store = 1'b0; is_op = 1'b0; is_opimm = 1'b0;
     is_system   = 1'b0; is_mext = 1'b0; is_brahma = 1'b0;
+    is_csr      = 1'b0; is_ecall = 1'b0; is_ebreak = 1'b0; is_mret = 1'b0;
     br_op       = BR_NONE;
     wr_rd       = 1'b0;
     illegal     = 1'b0;
@@ -211,8 +222,17 @@ module brahmastra_core
           3'b100: alu_op = ALU_XOR;
           3'b110: alu_op = ALU_OR;
           3'b111: alu_op = ALU_AND;
-          3'b001: alu_op = ALU_SLL;
-          3'b101: begin if (funct7[5]) alu_op = ALU_SRA; else alu_op = ALU_SRL; end
+          // RV32 shift-immediate: shamt is instr[24:20]; instr[31:25] must be
+          // 0 (SLLI/SRLI) or 0100000 (SRAI). A set shamt[5] is illegal.
+          3'b001: begin
+            alu_op = ALU_SLL;
+            if (funct7 != 7'b0000000) illegal = 1'b1;
+          end
+          3'b101: begin
+            if (funct7 == 7'b0100000)      alu_op = ALU_SRA;
+            else if (funct7 == 7'b0000000) alu_op = ALU_SRL;
+            else begin alu_op = ALU_SRL;   illegal = 1'b1; end
+          end
           default: illegal = 1'b1;
         endcase
       end
@@ -222,6 +242,10 @@ module brahmastra_core
           is_mext = 1'b1;
         end else begin
           is_op = 1'b1;
+          // only funct7 0000000, plus 0100000 for SUB/SRA, are defined
+          if (funct7 != 7'b0000000 &&
+              !(funct7 == 7'b0100000 && (funct3 == 3'b000 || funct3 == 3'b101)))
+            illegal = 1'b1;
           unique case (funct3)
             3'b000: begin if (funct7[5]) alu_op = ALU_SUB; else alu_op = ALU_ADD; end
             3'b001: alu_op = ALU_SLL;
@@ -241,7 +265,22 @@ module brahmastra_core
         // BRED write rd; BMAC writes rd (multi-cycle). All write rd.
         wr_rd = 1'b1;
       end
-      OP_SYSTEM: is_system = 1'b1;   // treated as NOP (no CSR file in this core)
+      OP_SYSTEM: begin
+        is_system = 1'b1;
+        if (funct3 == 3'b000) begin
+          unique case (de_instr[31:20])
+            12'h000: is_ecall  = 1'b1;
+            12'h001: is_ebreak = 1'b1;
+            12'h302: is_mret   = 1'b1;
+            12'h105: ;                      // WFI retires as a NOP
+            default: illegal = 1'b1;
+          endcase
+        end else if (funct3 == 3'b100) begin
+          illegal = 1'b1;                   // no SYSTEM encoding with funct3=4
+        end else begin
+          is_csr = 1'b1; wr_rd = 1'b1;      // CSRRW/S/C and the immediate forms
+        end
+      end
       OP_FENCE: ;                    // NOP
       default: illegal = 1'b1;
     endcase
@@ -327,6 +366,76 @@ module brahmastra_core
   wire mem_access   = de_valid && (is_load || is_store);
   wire cap_violation = mem_access && !in_bounds;
 
+  // Address-misaligned data access (this core has no misaligned-access
+  // hardware): a standard load/store-address-misaligned exception. The
+  // capability check is this core's own mechanism and keeps priority.
+  wire mem_misaligned = mem_access && !cap_violation &&
+        ((acc_sz == 3'd4 && mem_eaddr[1:0] != 2'b00) ||
+         (acc_sz == 3'd2 && mem_eaddr[0]));
+
+  // ==========================================================================
+  // Zicsr : machine-mode CSR file + trap state.
+  // Brahmastra executes entirely in machine mode (no U/S mode, no PMP, no
+  // virtual memory), so mstatus.MPP is hardwired to 2'b11 and only MIE/MPIE
+  // are stateful. mtvec is direct mode only (MODE hardwired to 0).
+  // ==========================================================================
+  // CSR numbers the shared gandiva_pkg does not carry.
+  localparam logic [11:0] CSR_MIMPID    = 12'hF13;
+  localparam logic [11:0] CSR_CYCLE     = 12'hC00;
+  localparam logic [11:0] CSR_INSTRET   = 12'hC02;
+  localparam logic [11:0] CSR_CYCLEH    = 12'hC80;
+  localparam logic [11:0] CSR_INSTRETH  = 12'hC82;
+  localparam logic [XLEN-1:0] MISA_RV32IM = 32'h4000_1100;  // MXL=1, I, M
+
+  logic            mst_mie, mst_mpie;
+  logic [XLEN-1:0] mie_r, mtvec_r, mscratch_r, mepc_r, mcause_r, mtval_r;
+  logic [63:0]     mcycle_r, minstret_r;
+
+  wire [11:0]      csr_addr    = de_instr[31:20];
+  wire [XLEN-1:0]  mstatus_val = {19'd0, 2'b11, 3'd0, mst_mpie, 3'd0, mst_mie, 3'd0};
+
+  logic [XLEN-1:0] csr_rdata;
+  logic            csr_unknown;
+  always_comb begin
+    csr_unknown = 1'b0;
+    unique case (csr_addr)
+      CSR_MSTATUS  : csr_rdata = mstatus_val;
+      CSR_MISA     : csr_rdata = MISA_RV32IM;
+      CSR_MIE      : csr_rdata = mie_r;
+      CSR_MTVEC    : csr_rdata = mtvec_r;
+      CSR_MSCRATCH : csr_rdata = mscratch_r;
+      CSR_MEPC     : csr_rdata = mepc_r;
+      CSR_MCAUSE   : csr_rdata = mcause_r;
+      CSR_MTVAL    : csr_rdata = mtval_r;
+      CSR_MIP      : csr_rdata = 32'd0;          // no interrupt sources
+      CSR_MCYCLE,   CSR_CYCLE    : csr_rdata = mcycle_r[31:0];
+      CSR_MCYCLEH,  CSR_CYCLEH   : csr_rdata = mcycle_r[63:32];
+      CSR_MINSTRET, CSR_INSTRET  : csr_rdata = minstret_r[31:0];
+      CSR_MINSTRETH,CSR_INSTRETH : csr_rdata = minstret_r[63:32];
+      CSR_MVENDORID, CSR_MARCHID, CSR_MIMPID, CSR_MHARTID: csr_rdata = 32'd0;
+      default: begin csr_rdata = 32'd0; csr_unknown = 1'b1; end
+    endcase
+  end
+
+  wire [XLEN-1:0] csr_src    = funct3[2] ? {27'd0, rs1} : op_rs1;  // uimm or rs1
+  wire            csr_wen    = is_csr && ((funct3[1:0] == 2'b01) || (rs1 != 5'd0));
+  logic [XLEN-1:0] csr_wdata;
+  always_comb begin
+    unique case (funct3[1:0])
+      2'b01:   csr_wdata = csr_src;                 // CSRRW / CSRRWI
+      2'b10:   csr_wdata = csr_rdata |  csr_src;    // CSRRS / CSRRSI
+      default: csr_wdata = csr_rdata & ~csr_src;    // CSRRC / CSRRCI
+    endcase
+  end
+  // Writing a read-only CSR (top two address bits 11) is illegal, as is any
+  // CSR this core does not implement.
+  wire csr_illegal = is_csr && (csr_unknown || (csr_wen && (csr_addr[11:10] == 2'b11)));
+
+  // A write to either half of minstret suppresses that instruction's retire
+  // increment (see the sequential block).
+  wire csr_wr_instret = de_commits && is_csr && csr_wen &&
+        ((csr_addr == CSR_MINSTRET) || (csr_addr == CSR_MINSTRETH));
+
   // ==========================================================================
   // DE : branch / jump resolution
   // ==========================================================================
@@ -362,8 +471,9 @@ module brahmastra_core
   wire [3:0] be_all = (funct3 == 3'b000) ? 4'h1 :
                       (funct3 == 3'b001) ? 4'h3 : 4'hF;
 
-  // memory driven only when not stalled and not a capability violation
-  wire do_access = mem_access && !de_stall && !cap_violation;
+  // memory driven only when not stalled, not a capability violation and not a
+  // misaligned access (both of those trap instead)
+  wire do_access = mem_access && !de_stall && !cap_violation && !mem_misaligned;
   assign dmem_addr  = {mem_eaddr[XLEN-1:2], 2'b00};
   assign dmem_re    = do_access && is_load;
   assign dmem_we    = do_access && is_store;
@@ -420,7 +530,7 @@ module brahmastra_core
           (wr_rd && rd != 5'd0 && sb_busy[rd]) );
 
   // launch a long op: DE holds a long op, no other long op in flight, no hazard.
-  wire lo_launch = de_valid && is_longop && !lo_inflight && !sb_hazard;
+  wire lo_launch = de_valid && is_longop && !lo_inflight && !sb_hazard && !exc_any;
   wire lo_start  = lo_launch;
 
   logic            md_busy, md_done;
@@ -439,6 +549,7 @@ module brahmastra_core
   logic [XLEN-1:0] de_result;
   always_comb begin
     if (is_load)                 de_result = load_ext;
+    else if (is_csr)             de_result = csr_rdata;
     else if (is_jal || is_jalr)  de_result = link_val;
     else if (is_bdot)            de_result = bdot;
     else if (is_bsat)            de_result = bsat;
@@ -459,24 +570,52 @@ module brahmastra_core
   wire cannot_launch_longop = de_valid && is_longop && (lo_inflight || sb_hazard);
   wire de_stall = sb_hazard || cannot_launch_longop;
 
-  // control redirect: taken branch / jump, OR a capability fault trap.
-  wire ctrl_redirect = de_valid && !de_stall &&
-        ((is_branch && branch_taken) || is_jal || is_jalr);
-  wire [XLEN-1:0] ctrl_target =
+  // ---- synchronous exceptions (machine mode) -------------------------------
+  wire br_or_jump = (is_branch && branch_taken) || is_jal || is_jalr;
+  wire [XLEN-1:0] bj_target =
         is_jalr ? jalr_target :
         is_jal  ? jal_target  : br_target;
 
+  wire exc_illegal  = de_valid && (illegal || csr_illegal);
+  wire exc_ebreak   = de_valid && is_ebreak;
+  wire exc_ecall    = de_valid && is_ecall;
+  wire exc_fetch_ma = de_valid && br_or_jump && (bj_target[1:0] != 2'b00);
+  wire exc_load_ma  = de_valid && mem_misaligned && is_load;
+  wire exc_store_ma = de_valid && mem_misaligned && is_store;
+  wire exc_any = exc_illegal || exc_ebreak || exc_ecall ||
+                 exc_fetch_ma || exc_load_ma || exc_store_ma;
+
+  logic [XLEN-1:0] exc_cause, exc_tval;
+  always_comb begin
+    if      (exc_illegal)  begin exc_cause = 32'd2;  exc_tval = de_instr;  end
+    else if (exc_ebreak)   begin exc_cause = 32'd3;  exc_tval = de_pc;     end
+    else if (exc_ecall)    begin exc_cause = 32'd11; exc_tval = 32'd0;     end
+    else if (exc_fetch_ma) begin exc_cause = 32'd0;  exc_tval = bj_target; end
+    else if (exc_load_ma)  begin exc_cause = 32'd4;  exc_tval = mem_eaddr; end
+    else                   begin exc_cause = 32'd6;  exc_tval = mem_eaddr; end
+  end
+
+  wire trap_taken = de_valid && !de_stall && exc_any;
+
+  // control redirect: taken branch / jump / MRET, OR a capability fault trap,
+  // OR a machine-mode trap entry.
+  wire ctrl_redirect = de_valid && !de_stall && !exc_any &&
+        (br_or_jump || is_mret);
+  wire [XLEN-1:0] ctrl_target = is_mret ? mepc_r : bj_target;
+
   wire fault_redirect = de_valid && !de_stall && cap_violation;
 
-  wire de_redirect = ctrl_redirect || fault_redirect;
-  wire [XLEN-1:0] de_target = fault_redirect ? TRAP_VECTOR : ctrl_target;
+  wire de_redirect = ctrl_redirect || fault_redirect || trap_taken;
+  wire [XLEN-1:0] de_target = trap_taken     ? mtvec_r     :
+                              fault_redirect ? TRAP_VECTOR : ctrl_target;
 
   assign cap_fault_o = fault_redirect;
 
   // an in-order op commits this cycle (writes WB latch) if DE valid, not stalled,
   // not a long op (those write back out of order), not a suppressed store, and
-  // not a fault (a faulting mem op does not write rd).
-  wire de_commits = de_valid && !de_stall && !is_longop;
+  // not a fault (a faulting or trapping mem op does not write rd).
+  wire de_commits = de_valid && !de_stall && !is_longop &&
+                    !exc_any && !cap_violation;
 
   // ==========================================================================
   // Stage 3 : WB writeback arbitration. The long-op tail has priority; the
@@ -503,9 +642,9 @@ module brahmastra_core
   // ==========================================================================
   always_ff @(posedge clk) begin
     if (rst) begin
-      pc          <= 32'd0;
+      pc          <= RESET_PC;
       de_valid    <= 1'b0;
-      de_pc       <= 32'd0;
+      de_pc       <= RESET_PC;
       de_instr    <= 32'h0000_0013;   // NOP
       wb_valid    <= 1'b0;
       wb_rd_we    <= 1'b0;
@@ -518,6 +657,17 @@ module brahmastra_core
       cap_valid   <= 1'b1;
       cap_fault_addr   <= 32'd0;
       cap_fault_sticky <= 1'b0;
+      // ---- Zicsr / trap state ----
+      mst_mie     <= 1'b0;
+      mst_mpie    <= 1'b0;
+      mie_r       <= 32'd0;
+      mtvec_r     <= 32'd0;
+      mscratch_r  <= 32'd0;
+      mepc_r      <= 32'd0;
+      mcause_r    <= 32'd0;
+      mtval_r     <= 32'd0;
+      mcycle_r    <= 64'd0;
+      minstret_r  <= 64'd0;
     end else begin
       // ---- long-op completion: out-of-order writeback + clear scoreboard ----
       if (lo_complete) begin
@@ -548,6 +698,42 @@ module brahmastra_core
       if (fault_redirect) begin
         cap_fault_addr   <= mem_eaddr;
         cap_fault_sticky <= 1'b1;
+      end
+
+      // ---- Zicsr : counters, CSR writes, trap entry / MRET ----
+      // A CSR write to minstret/minstreth suppresses that instruction's own
+      // increment, so the value written is the value the next instruction
+      // reads (Privileged spec, Zicntr/minstret).
+      mcycle_r <= mcycle_r + 64'd1;
+      if ((de_commits || lo_complete) && !csr_wr_instret)
+        minstret_r <= minstret_r + 64'd1;
+
+      if (de_commits && is_csr && csr_wen) begin
+        unique case (csr_addr)
+          CSR_MSTATUS  : begin mst_mie <= csr_wdata[3]; mst_mpie <= csr_wdata[7]; end
+          CSR_MIE      : mie_r      <= csr_wdata;
+          CSR_MTVEC    : mtvec_r    <= {csr_wdata[XLEN-1:2], 2'b00};  // direct mode
+          CSR_MSCRATCH : mscratch_r <= csr_wdata;
+          CSR_MEPC     : mepc_r     <= {csr_wdata[XLEN-1:2], 2'b00};  // IALIGN=32
+          CSR_MCAUSE   : mcause_r   <= csr_wdata;
+          CSR_MTVAL    : mtval_r    <= csr_wdata;
+          CSR_MCYCLE   : mcycle_r[31:0]     <= csr_wdata;
+          CSR_MCYCLEH  : mcycle_r[63:32]    <= csr_wdata;
+          CSR_MINSTRET : minstret_r[31:0]   <= csr_wdata;
+          CSR_MINSTRETH: minstret_r[63:32]  <= csr_wdata;
+          default: ;   // read-only or WARL-ignored (misa, mip, mhartid, ...)
+        endcase
+      end
+
+      if (trap_taken) begin
+        mepc_r   <= de_pc;
+        mcause_r <= exc_cause;
+        mtval_r  <= exc_tval;
+        mst_mpie <= mst_mie;
+        mst_mie  <= 1'b0;
+      end else if (de_commits && is_mret) begin
+        mst_mie  <= mst_mpie;
+        mst_mpie <= 1'b1;
       end
 
       // ---- default: no in-order WB next cycle ----

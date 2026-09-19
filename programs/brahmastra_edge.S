@@ -6,7 +6,8 @@
 #       fits-exactly no-clamp)
 #     * BDOT maximum-magnitude signed product
 #     * BRED empty lane mask (sum=0) and single-lane mask (negative lane)
-#     * capability bounds fault on a LOAD (not just a store)
+#     * capability bounds fault on a LOAD (not just a store), and that a
+#       suppressed (faulting) load leaves its destination register untouched
 #     * capability word access straddling the exact end of the window (fault)
 #       and the last fully-in-bounds word access (no fault)
 #     * scoreboard hazard STALL: DIV long-op in flight, independent op retires,
@@ -48,15 +49,17 @@
     .equ x_s0, 8
     .equ x_s1, 9
     .equ x_s2, 18
+    .equ x_s3, 19
 
 _start:
     j    real_start
 
-# PC 0x04 : capability-fault trap vector. Records the fault (s1=1) and returns
-# to the label after the faulting access.
+# PC 0x04 : capability-fault trap vector. Records the fault (s1=1) and resumes
+# at the address the test staged in s4, so several faulting accesses can share
+# this one vector.
 fault_handler:
     li   s1, 1
-    j    after_fault
+    jr   s4
 
 real_start:
     li   sp, 0x80008000
@@ -125,10 +128,22 @@ real_start:
     mv   s0, s1                # s0 = in-bounds-load fault flag (expect 0)
     # WORD straddling the exact end: addr 0x80007010, end 0x80007014 > cap_end
     li   s1, 0
+    la   s4, after_fault       # where the fault vector resumes
     li   t0, 0x80007010        # out of bounds by one word
     lw   t2, 0(t0)             # OUT OF BOUNDS LOAD -> capability fault
 after_fault:
     mv   s2, s1                # s2 = out-of-bounds-load fault flag (expect 1)
+
+    # A SUPPRESSED (faulting) load must not write its destination register:
+    # the access never happens, so rd keeps its old value. Stage a sentinel in
+    # t2, fault on a load into t2, and check the sentinel survived.
+    li   s1, 0
+    li   t2, 0x5A5A5A5A        # sentinel in the faulting load's rd
+    la   s4, after_fault2
+    li   t0, 0x80007040        # out of bounds
+    lw   t2, 0(t0)             # OUT OF BOUNDS LOAD -> must not write t2
+after_fault2:
+    mv   s3, s1                # s3 = fault flag for the sentinel load (expect 1)
 
     # widen the capability back to all memory (now the fail sink is reachable)
     li   a1, 0
@@ -139,6 +154,9 @@ after_fault:
     bnez s0, fail              # in-bounds load must NOT have faulted
     li   a0, 1
     bne  s2, a0, fail          # out-of-bounds load MUST have faulted
+    bne  s3, a0, fail          # the sentinel load MUST have faulted too
+    li   a0, 0x5A5A5A5A
+    bne  t2, a0, fail          # and must have left its rd untouched
 
     # ============ scoreboard hazard STALL (DIV long-op) ============
     # a4 = 100 / 7 = 14 (integer). While DIV is in flight, an INDEPENDENT add

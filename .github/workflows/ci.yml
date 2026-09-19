@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Build and self-checking tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install simulators and RISC-V toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog verilator yosys gcc-riscv64-unknown-elf \
+            binutils-riscv64-unknown-elf picolibc-riscv64-unknown-elf python3-numpy python-is-python3
+          # Scripts expect the xPack prefix riscv-none-elf-*; alias Ubuntu's riscv64-unknown-elf-*.
+          mkdir -p "$HOME/rvtc"
+          for t in /usr/bin/riscv64-unknown-elf-*; do
+            ln -s "$t" "$HOME/rvtc/$(basename "$t" | sed 's/riscv64-unknown-elf/riscv-none-elf/')"
+          done
+          echo "RISCV_TC=$HOME/rvtc" >> "$GITHUB_ENV"
+          echo "$HOME/rvtc" >> "$GITHUB_PATH"
+
+      - name: Run tests
+        run: bash run_tests.sh
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: build/test-logs/

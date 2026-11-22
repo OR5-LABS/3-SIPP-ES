@@ -16,7 +16,7 @@
 // with action=0 it raises a breakpoint exception. This cell only produces the
 // match signals + holds the CSR state; the core turns a match into debug entry
 // or a trap. State is entirely local to Gandiva — the shared gandiva_csr is
-// never extended, so Kavacha/Takshaka/Agni elaborate byte-identically.
+// never extended, so MIST-ES/Takshaka/MIST-FE elaborate byte-identically.
 //
 // mcontrol6 (tdata1) layout we model (RV32, type in [31:28]):
 //   [31:28] type   = 4'h6  (mcontrol6)

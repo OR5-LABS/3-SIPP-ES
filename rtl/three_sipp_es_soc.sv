@@ -2,7 +2,7 @@
 // three_sipp_es_soc.sv — SoC top for the AstraV FLAGSHIP core.
 //
 // Wraps three_sipp_es_core with IMEM, DRAM, a tohost sink, and a PQC/entropy MMIO
-// block (netra-class capability (e)): a hardware TRNG, a capability-ID register,
+// block (mist_q-class capability (e)): a hardware TRNG, a capability-ID register,
 // and a SHA-3-style sponge-mix accelerator.
 //
 // Address map (family-consistent):

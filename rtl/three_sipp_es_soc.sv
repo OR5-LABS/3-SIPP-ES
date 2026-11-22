@@ -1,7 +1,7 @@
 // ============================================================================
-// brahmastra_soc.sv — SoC top for the AstraV FLAGSHIP core.
+// three_sipp_es_soc.sv — SoC top for the AstraV FLAGSHIP core.
 //
-// Wraps brahmastra_core with IMEM, DRAM, a tohost sink, and a PQC/entropy MMIO
+// Wraps three_sipp_es_core with IMEM, DRAM, a tohost sink, and a PQC/entropy MMIO
 // block (netra-class capability (e)): a hardware TRNG, a capability-ID register,
 // and a SHA-3-style sponge-mix accelerator.
 //
@@ -13,7 +13,7 @@
 // ============================================================================
 `include "gandiva_pkg.sv"
 
-module brahmastra_soc
+module three_sipp_es_soc
   import gandiva_pkg::*;
 #(
   parameter int unsigned IMEM_WORDS = 8192,
@@ -44,7 +44,7 @@ module brahmastra_soc
   logic            cap_fault;
   logic [XLEN-1:0] cap_fault_addr;
 
-  brahmastra_core #(.RESET_PC(RESET_PC)) u_core (
+  three_sipp_es_core #(.RESET_PC(RESET_PC)) u_core (
     .clk(clk), .rst(rst),
     .imem_addr(imem_addr), .imem_rdata(imem_rdata),
     .dmem_addr(dmem_addr), .dmem_re(dmem_re), .dmem_we(dmem_we),

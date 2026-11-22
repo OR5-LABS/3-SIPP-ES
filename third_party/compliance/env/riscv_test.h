@@ -1,28 +1,28 @@
 // riscv_test.h -- riscv-tests "p" (physical memory, no virtual memory)
-// environment, adapted for the Brahmastra SoC.  Structure and semantics follow
+// environment, adapted for the 3-SIPP-ES SoC.  Structure and semantics follow
 // riscv-test-env/p/riscv_test.h (BSD license, see ../riscv-tests/LICENSE): the
 // same reset sequence (clear x1-x31, no delegation, trap_vector with a weak
 // mtvec_handler hook, entry through mret) and the same PASS/FAIL protocol
 // (ecall with TESTNUM in gp).
 //
-// Brahmastra-specific changes:
-//   * Brahmastra is a machine-mode-only RV32IM core: there is no U/S mode, no
+// 3-SIPP-ES-specific changes:
+//   * 3-SIPP-ES is a machine-mode-only RV32IM core: there is no U/S mode, no
 //     satp, no PMP and no resumable-NMI state, so INIT_SATP / INIT_PMP /
 //     INIT_RNMI and the medeleg/mideleg writes of the upstream env are
 //     dropped, and RVTEST_RV32U/RV32S tests run in M-mode.  mstatus.MPP reads
 //     back as 3 whatever is written, which the tests that probe for S-mode
 //     support use to conclude S-mode is absent.
 //   * Results go to the SoC's memory-mapped tohost register at 0x2000_0000
-//     (a 32-bit sw, which tb/tb_brahmastra_isa.sv watches) instead of a tohost
+//     (a 32-bit sw, which tb/tb_three_sipp_es_isa.sv watches) instead of a tohost
 //     symbol polled by a host.  PASS writes 1, FAIL writes (TESTNUM<<1)|1, an
 //     unexpected trap writes TESTNUM|1337.
 //   * The image is linked contiguously at 0x8000_0000 -- see link.ld.
-#ifndef _ENV_BRAHMASTRA_PHYSICAL_H
-#define _ENV_BRAHMASTRA_PHYSICAL_H
+#ifndef _ENV_THREE_SIPP_ES_PHYSICAL_H
+#define _ENV_THREE_SIPP_ES_PHYSICAL_H
 
 #include "encoding.h"
 
-#define BRAHMASTRA_TOHOST 0x20000000
+#define THREE_SIPP_ES_TOHOST 0x20000000
 
 #define TESTNUM gp
 
@@ -112,8 +112,8 @@ handle_exception:                                                       \
         /* some unhandlable exception occurred */                       \
   1:    ori TESTNUM, TESTNUM, 1337;                                     \
   write_tohost:                                                         \
-        /* Brahmastra: 32-bit store to the SoC tohost register */       \
-        li t5, BRAHMASTRA_TOHOST;                                       \
+        /* 3-SIPP-ES: 32-bit store to the SoC tohost register */       \
+        li t5, THREE_SIPP_ES_TOHOST;                                       \
         sw TESTNUM, 0(t5);                                              \
         j write_tohost;                                                 \
 reset_vector:                                                           \

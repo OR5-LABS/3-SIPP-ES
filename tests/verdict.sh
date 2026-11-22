@@ -1,4 +1,4 @@
-# verdict.sh — shared verdict check and test runner for Brahmastra (Verilator).
+# verdict.sh — shared verdict check and test runner for 3-SIPP-ES (Verilator).
 #
 # check_run <name> <PASS regex> <command...>
 # Runs the command (output shown and saved in sim/<name>.log) and fails unless

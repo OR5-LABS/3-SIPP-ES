@@ -24,7 +24,7 @@ INCLUDES="-I. -Ibarebones"
 ITERATIONS="${1:-10}"
 LDSCRIPT="${LDSCRIPT:-link.ld}"
 
-echo "Compiling CoreMark for Brahmastra (${ITERATIONS} iterations)..."
+echo "Compiling CoreMark for 3-SIPP-ES (${ITERATIONS} iterations)..."
 
 "$GCC" $FLAGS $INCLUDES -T "$LDSCRIPT" \
     -DITERATIONS=$ITERATIONS -DFLAGS_STR="\"$FLAGS\"" \

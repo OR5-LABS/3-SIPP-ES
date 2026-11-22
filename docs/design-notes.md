@@ -1,16 +1,16 @@
 <p align="center"><a href="https://or5.org"><img src="assets/or5-logo.png" alt="OR5 Labs" width="120"></a></p>
 
-# Brahmastra
+# 3-SIPP-ES
 
 **Family integration showcase core**. Part of the OR5 Labs AstraV core family.
 
-[![CI](https://github.com/OR5-LABS/brahmastra/actions/workflows/ci.yml/badge.svg)](https://github.com/OR5-LABS/brahmastra/actions/workflows/ci.yml)
+[![CI](https://github.com/OR5-LABS/three_sipp_es/actions/workflows/ci.yml/badge.svg)](https://github.com/OR5-LABS/three_sipp_es/actions/workflows/ci.yml)
 
 > **Status: research prototype.** It builds and passes its own self-checking simulations (see [Test status](#test-status)). It has not been through architectural compliance testing, formal verification or silicon, and is not yet production-ready.
 
 ## Purpose
 
-The family's integration showcase: one compact datapath that combines capabilities from several AstraV cores. For a product, pick the specialised core that matches the workload; Brahmastra demonstrates how they combine.
+The family's integration showcase: one compact datapath that combines capabilities from several AstraV cores. For a product, pick the specialised core that matches the workload; 3-SIPP-ES demonstrates how they combine.
 
 | | |
 |---|---|

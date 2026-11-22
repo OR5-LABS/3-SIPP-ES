@@ -1,11 +1,11 @@
-// tb_brahmastra_isa.sv — testbench for the official riscv-tests suites on the
-// Brahmastra SoC (see run_isa.sh).
-//   vvp sim/tb_brahmastra_isa +IMEM=<image.hex> [+TIMEOUT=<cycles>]
+// tb_three_sipp_es_isa.sv — testbench for the official riscv-tests suites on the
+// 3-SIPP-ES SoC (see run_isa.sh).
+//   vvp sim/tb_three_sipp_es_isa +IMEM=<image.hex> [+TIMEOUT=<cycles>]
 //
 // The riscv-tests "p" environment (third_party/compliance/env) links the whole
 // image contiguously at 0x8000_0000, the SoC's DRAM base, so the tests can
 // store to their own .data. The same image is loaded into IMEM and DRAM:
-// brahmastra_soc indexes IMEM with the low address bits only, so a fetch of
+// three_sipp_es_soc indexes IMEM with the low address bits only, so a fetch of
 // 0x8000_0000 + k returns image word k, while data accesses to 0x8000_0000 + k
 // land in the writable DRAM at the same word. The core resets to PC 0, which
 // fetches image word 0 (_start) through the same IMEM aliasing.
@@ -13,7 +13,7 @@
 // tohost == 1 -> PASS; anything else is a FAIL and carries the riscv-tests
 // verdict word ((TESTNUM << 1) | 1, or TESTNUM | 1337 for an unexpected trap).
 `timescale 1ns/1ps
-module tb_brahmastra_isa;
+module tb_three_sipp_es_isa;
   logic clk = 1'b0; always #5 clk = ~clk;
   logic rst;
   logic [31:0] tohost; logic tohost_we;
@@ -22,7 +22,7 @@ module tb_brahmastra_isa;
   // RESET_PC = the image's link address, so PC-relative addressing (auipc/la)
   // in the test bodies yields the same 0x8000_0000-based data addresses the
   // linker assigned.
-  brahmastra_soc #(.RESET_PC(32'h8000_0000)) dut(
+  three_sipp_es_soc #(.RESET_PC(32'h8000_0000)) dut(
     .clk(clk), .rst(rst), .tohost(tohost), .tohost_we(tohost_we),
     .retire_valid(rv), .retire_pc(rpc), .retire_instr(rins),
     .retire_rd_we(rwe), .retire_rd(rrd), .retire_rd_val(rval)

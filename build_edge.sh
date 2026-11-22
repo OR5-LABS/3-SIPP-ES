@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Brahmastra flagship SoC edge-case smoke driver (Verilator).
+# 3-SIPP-ES flagship SoC edge-case smoke driver (Verilator).
 #   ./build_edge.sh
 #
 # Compiles with Verilator 5.020 and runs edge smoke test with check_run.
@@ -35,18 +35,18 @@ CELLS=(
   "$G/gandiva_muldiv.sv"
   "$G/gandiva_immgen.sv"
 )
-CORE=( "$R/brahmastra_core.sv" "$R/brahmastra_soc.sv" )
+CORE=( "$R/three_sipp_es_core.sv" "$R/three_sipp_es_soc.sv" )
 
 mkdir -p sim programs/build
 
 "$GCC" -march=rv32im_zicsr -mabi=ilp32 -nostdlib -nostartfiles -Wl,--no-relax \
-  -T shared/sw/link.ld programs/brahmastra_edge.S -o programs/build/brahmastra_edge.elf
-"$OBJCOPY" -O binary -j .text programs/build/brahmastra_edge.elf programs/build/brahmastra_edge.bin
-python3 shared/sw/bin2hex.py programs/build/brahmastra_edge.bin programs/build/brahmastra_edge.hex
+  -T shared/sw/link.ld programs/three_sipp_es_edge.S -o programs/build/three_sipp_es_edge.elf
+"$OBJCOPY" -O binary -j .text programs/build/three_sipp_es_edge.elf programs/build/three_sipp_es_edge.bin
+python3 shared/sw/bin2hex.py programs/build/three_sipp_es_edge.bin programs/build/three_sipp_es_edge.hex
 
-echo "Building Brahmastra flagship SoC (edge)..."
-$VERILATOR -I"$G" -I"$R" --Mdir sim -o tb_brahmastra \
-  "${CELLS[@]}" "${CORE[@]}" tb/tb_brahmastra.sv
+echo "Building 3-SIPP-ES flagship SoC (edge)..."
+$VERILATOR -I"$G" -I"$R" --Mdir sim -o tb_three_sipp_es \
+  "${CELLS[@]}" "${CORE[@]}" tb/tb_three_sipp_es.sv
 
-echo "Running Brahmastra flagship EDGE smoke..."
-check_run edge '^\[TB\] PASS$' sim/tb_brahmastra +IMEM="$(pwd)/programs/build/brahmastra_edge.hex"
+echo "Running 3-SIPP-ES flagship EDGE smoke..."
+check_run edge '^\[TB\] PASS$' sim/tb_three_sipp_es +IMEM="$(pwd)/programs/build/three_sipp_es_edge.hex"

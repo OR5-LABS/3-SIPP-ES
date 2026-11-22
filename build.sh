@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Brahmastra flagship SoC build & smoke driver (Verilator).
+# 3-SIPP-ES flagship SoC build & smoke driver (Verilator).
 #   ./build.sh [clean]
 #
 # Compiles with Verilator 5.020 and runs smoke test with check_run.
@@ -41,19 +41,19 @@ CELLS=(
   "$G/gandiva_muldiv.sv"
   "$G/gandiva_immgen.sv"
 )
-CORE=( "$R/brahmastra_core.sv" "$R/brahmastra_soc.sv" )
+CORE=( "$R/three_sipp_es_core.sv" "$R/three_sipp_es_soc.sv" )
 
 mkdir -p sim programs/build
 
 # Assemble the smoke program (.text.init at IMEM 0 via the shared link.ld)
 "$GCC" -march=rv32im_zicsr -mabi=ilp32 -nostdlib -nostartfiles -Wl,--no-relax \
-  -T shared/sw/link.ld programs/brahmastra_smoke.S -o programs/build/brahmastra_smoke.elf
-"$OBJCOPY" -O binary -j .text programs/build/brahmastra_smoke.elf programs/build/brahmastra_smoke.bin
-python3 shared/sw/bin2hex.py programs/build/brahmastra_smoke.bin programs/build/brahmastra_smoke.hex
+  -T shared/sw/link.ld programs/three_sipp_es_smoke.S -o programs/build/three_sipp_es_smoke.elf
+"$OBJCOPY" -O binary -j .text programs/build/three_sipp_es_smoke.elf programs/build/three_sipp_es_smoke.bin
+python3 shared/sw/bin2hex.py programs/build/three_sipp_es_smoke.bin programs/build/three_sipp_es_smoke.hex
 
-echo "Building Brahmastra flagship SoC (Verilator)..."
-$VERILATOR -I"$G" -I"$R" --Mdir sim -o tb_brahmastra \
-  "${CELLS[@]}" "${CORE[@]}" tb/tb_brahmastra.sv
+echo "Building 3-SIPP-ES flagship SoC (Verilator)..."
+$VERILATOR -I"$G" -I"$R" --Mdir sim -o tb_three_sipp_es \
+  "${CELLS[@]}" "${CORE[@]}" tb/tb_three_sipp_es.sv
 
-echo "Running Brahmastra flagship smoke..."
-check_run smoke '^\[TB\] PASS$' sim/tb_brahmastra +IMEM="$(pwd)/programs/build/brahmastra_smoke.hex"
+echo "Running 3-SIPP-ES flagship smoke..."
+check_run smoke '^\[TB\] PASS$' sim/tb_three_sipp_es +IMEM="$(pwd)/programs/build/three_sipp_es_smoke.hex"

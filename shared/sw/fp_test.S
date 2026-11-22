@@ -1,4 +1,4 @@
-// fp_test.S — directed, self-checking RV32F test for the Agni core.
+// fp_test.S — directed, self-checking RV32F test for the MIST-FE core.
 // Builds operands from integer bit patterns via fmv.w.x, runs each F-extension
 // op, and compares the bit-exact result. Writes 1 to tohost on full PASS, or a
 // per-test fail code (>=2) on the first mismatch.  No data section needed.

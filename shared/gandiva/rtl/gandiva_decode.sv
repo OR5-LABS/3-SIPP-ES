@@ -3,8 +3,8 @@
 //
 // One combinational decode of the (already RVC-expanded) 32-bit instruction
 // into the family's control bundle + the selected immediate. This is the single
-// source of truth previously duplicated inline in every core; Kavacha, Takshaka
-// and Gandiva all instantiate it (Agni/Pinaka wrap it with their extension
+// source of truth previously duplicated inline in every core; MIST-ES, Takshaka
+// and Gandiva all instantiate it (MIST-FE/Pinaka wrap it with their extension
 // decode). Behaviour is byte-identical to the original inline decoders.
 // ============================================================================
 `include "gandiva_pkg.sv"

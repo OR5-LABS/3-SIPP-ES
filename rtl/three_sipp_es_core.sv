@@ -24,17 +24,17 @@
 //       independent single-cycle ops complete while a multi-cycle op (BMAC or
 //       mul/div) is in flight; the long op writes back out of order. A younger
 //       op that reads/writes a busy register interlocks until it drains.
-//   (b) CAPABILITY BOUNDS-CHECK  (paasha-class): an in-core capability
+//   (b) CAPABILITY BOUNDS-CHECK  (mist_s-class): an in-core capability
 //       {cap_base, cap_len, cap_valid} bounds EVERY data access; an out-of-bounds
 //       load/store is suppressed and a precise capability fault is raised
 //       (redirect to a trap vector, sticky fault-addr latch).
-//   (c) FUSED / SATURATING MAC  (prajna/naada-class): BDOT = signed int8x4
+//   (c) FUSED / SATURATING MAC  (three_sipp_em/naada-class): BDOT = signed int8x4
 //       fused dot-product; BSAT = signed saturating fixed-point add (clamps to
 //       [INT32_MIN, INT32_MAX] instead of wrapping).
-//   (d) SIMT-STYLE LANE REDUCE  (surya-class): BRED reduces the four signed
+//   (d) SIMT-STYLE LANE REDUCE  (mist_ep2-class): BRED reduces the four signed
 //       int8 lanes of rs1 to a scalar sum, with a per-lane predicate mask taken
 //       from the low nibble of rs2 (active-lane reduction, like a warp reduce).
-//   (e) PQC MMIO  (netra-class): a TRNG + capability-ID + sponge block lives in
+//   (e) PQC MMIO  (mist_q-class): a TRNG + capability-ID + sponge block lives in
 //       three_sipp_es_soc.sv at 0x1000_0000 (this core issues ordinary loads/stores
 //       to it; the capability window is opened to cover it in the smoke).
 //

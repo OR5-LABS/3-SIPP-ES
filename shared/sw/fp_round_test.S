@@ -1,4 +1,4 @@
-// fp_round_test.S — directed, self-checking test of Agni's RV32F DYNAMIC
+// fp_round_test.S — directed, self-checking test of MIST-FE's RV32F DYNAMIC
 // ROUNDING MODES and the reserved-mode illegal trap. The FPU rounding logic
 // itself is proven exhaustively by the golden vectors; this checks the *core
 // integration*: that the instruction rm field reaches the FPU, that rm=DYN

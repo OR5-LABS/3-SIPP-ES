@@ -9,8 +9,8 @@
 //     the FPGA SoC wraps registered BRAM around these).
 //   * Retire trace port for golden-model co-simulation.
 //
-// Authored from scratch for the AstraV family. No code shared with vajra/
-// trishul — this is the clean, independently-verified baseline.
+// Authored from scratch for the AstraV family. No code shared with five_sipp_es/
+// five_sipp_af — this is the clean, independently-verified baseline.
 // ============================================================================
 `include "gandiva_pkg.sv"
 
@@ -406,7 +406,7 @@ module gandiva_core
   );
 
   // ---- RV32 'A' (atomics) inline decode (gandiva_decode left untouched, so
-  //      Takshaka/Agni that share it are unaffected) --------------------------
+  //      Takshaka/MIST-FE that share it are unaffected) --------------------------
   // AMO opcode 0101111, funct3=010 (word). funct5 = instr[31:27] selects the op;
   // LR needs rs2==0. The address is rs1 (no immediate). rd gets the old memory.
   wire        is_amo     = (opcode==7'b0101111) && (funct3==3'b010);
@@ -567,7 +567,7 @@ module gandiva_core
   wire  [XLEN-1:0] trig_csr_rdata;         // read data from the local trigger unit
   logic [XLEN-1:0] csr_rdata;              // muxed: trigger CSRs override the file
   // trigger CSRs are gandiva-local (kept OUT of the shared gandiva_csr so
-  // kavacha/takshaka/agni elaborate byte-identically): 0x7A0..0x7A2, 0x7A4.
+  // mist_es/takshaka/mist_fe elaborate byte-identically): 0x7A0..0x7A2, 0x7A4.
   wire  [11:0]     csr_addr_q = dbg_mode ? dbg_ar_regno : csr_raddr;
   wire             is_trig_csr = (csr_addr_q==12'h7A0)||(csr_addr_q==12'h7A1)||
                                  (csr_addr_q==12'h7A2)||(csr_addr_q==12'h7A4);

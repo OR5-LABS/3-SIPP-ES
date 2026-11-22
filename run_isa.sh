@@ -6,7 +6,7 @@
 # Brahmastra SoC (third_party/compliance/env: image linked at the DRAM base
 # 0x8000_0000, result written to the memory-mapped tohost register at
 # 0x2000_0000) and run on tb/tb_brahmastra_isa.sv driving the unmodified
-# brahmastra_core + brahmastra_soc.  PASS = a tohost write of 1.
+# brahmastra_core + brahmastra_soc under Verilator. PASS = a tohost write of 1.
 #
 # Tests that cannot run on this core are listed in SKIP below with the reason
 # and reported as SKIP -- never dropped silently.
@@ -17,10 +17,34 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 . tests/verdict.sh
-IVL="${IVERILOG:-iverilog}"; VVP="${VVP:-vvp}"
-TC="${RISCV_TC:-$(dirname "$(command -v riscv-none-elf-gcc || echo /opt/riscv/bin/riscv-none-elf-gcc)")}"
-GCC="$TC/riscv-none-elf-gcc"; OBJCOPY="$TC/riscv-none-elf-objcopy"
+
+# Standard toolchain paths
+if [[ -d "/opt/riscv/bin" && ":$PATH:" != *":/opt/riscv/bin:"* ]]; then
+  export PATH="/opt/riscv/bin:$PATH"
+fi
+
+find_gcc() {
+  local pfx
+  for pfx in "${RISCV_TC:+$RISCV_TC/}riscv-none-elf" "${RISCV_TC:+$RISCV_TC/}riscv32-unknown-elf" "${RISCV_TC:+$RISCV_TC/}riscv64-unknown-elf" riscv-none-elf riscv32-unknown-elf riscv64-unknown-elf riscv64-elf; do
+    if command -v "$pfx-gcc" > /dev/null 2>&1; then echo "$pfx"; return 0; fi
+  done
+  return 1
+}
+TCP=$(find_gcc) || { echo "ERROR: no RISC-V GCC found (set RISCV_TC)"; exit 1; }
+GCC="${GCC:-$TCP-gcc}"
+OBJCOPY="${OBJCOPY:-$TCP-objcopy}"
+VERILATOR="${VERILATOR:-verilator --binary --timing -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC -Wno-MULTIDRIVEN -j 4}"
+
 G=shared/gandiva/rtl
+R=rtl
+CELLS=(
+  "$G/gandiva_pkg.sv"
+  "$G/gandiva_alu.sv"
+  "$G/gandiva_muldiv.sv"
+  "$G/gandiva_immgen.sv"
+)
+CORE=( "$R/brahmastra_core.sv" "$R/brahmastra_soc.sv" )
+
 CMP=third_party/compliance; ENV=$CMP/env
 MARCH=rv32im_zicsr
 SUITES="${*:-rv32ui rv32um rv32mi}"
@@ -35,12 +59,13 @@ declare -A SKIP=(
   [rv32mi/pmpaddr]="needs the PMP CSRs (pmpcfg0/pmpaddr0..); Brahmastra has no PMP -- its memory protection is the in-core capability register, covered by build.sh and build_edge.sh"
 )
 
-echo "== Compiling tb_brahmastra_isa =="
-compile $OUT/build.log \
-  "$IVL" -g2012 -I "$G" -I rtl -o sim/tb_brahmastra_isa \
-  "$G/gandiva_pkg.sv" "$G/gandiva_alu.sv" "$G/gandiva_muldiv.sv" \
-  "$G/gandiva_immgen.sv" \
-  rtl/brahmastra_core.sv rtl/brahmastra_soc.sv tb/tb_brahmastra_isa.sv || exit 1
+echo "== Compiling tb_brahmastra_isa (Verilator) =="
+$VERILATOR -I"$G" -I"$R" --Mdir sim -o tb_brahmastra_isa \
+  "${CELLS[@]}" "${CORE[@]}" tb/tb_brahmastra_isa.sv > $OUT/build.log 2>&1 || {
+    tail -20 $OUT/build.log
+    echo "ISA sim build failed"
+    exit 1
+  }
 
 # build_isa <source.S> <output stem> -> 0 on success, compile log at <stem>.cc.log
 build_isa() {
@@ -63,12 +88,12 @@ for d in $SUITES; do
       printf "  %-22s FAIL [build error, see %s]\n" "$d/$t" "$OUT/$d-$t.cc.log"
       fail=$((fail+1)); failed="$failed $d/$t"; continue
     fi
-    $VVP sim/tb_brahmastra_isa +IMEM=$OUT/$d-$t.hex > $OUT/$d-$t.sim.log 2>&1; vrc=$?
+    sim/tb_brahmastra_isa +IMEM=$OUT/$d-$t.hex > $OUT/$d-$t.sim.log 2>&1; vrc=$?
     if [ $vrc -eq 0 ] && grep -q "\[TB\] PASS" $OUT/$d-$t.sim.log; then
       printf "  %-22s PASS\n" "$d/$t"; pass=$((pass+1))
     else
       why=$(grep -oE "FAIL \(.*\)|TIMEOUT after [0-9]+ cycles" $OUT/$d-$t.sim.log | head -1)
-      printf "  %-22s FAIL [%s; vvp exit %s; log %s]\n" "$d/$t" "${why:-no verdict}" \
+      printf "  %-22s FAIL [%s; sim exit %s; log %s]\n" "$d/$t" "${why:-no verdict}" \
         "$vrc" "$OUT/$d-$t.sim.log"
       fail=$((fail+1)); failed="$failed $d/$t"
     fi
@@ -87,7 +112,7 @@ if ! cmp -s $OUT/neg_add_body.S $CMP/riscv-tests/isa/rv64ui/add.S; then
   printf '#include "riscv_test.h"\n#undef RVTEST_RV64U\n#define RVTEST_RV64U RVTEST_RV32U\n#include "neg_add_body.S"\n' \
     > $OUT/neg_add.S
   if build_isa $OUT/neg_add.S $OUT/neg_add; then
-    $VVP sim/tb_brahmastra_isa +IMEM=$OUT/neg_add.hex > $OUT/neg_add.sim.log 2>&1
+    sim/tb_brahmastra_isa +IMEM=$OUT/neg_add.hex > $OUT/neg_add.sim.log 2>&1
     grep -q "tohost = 0x00000005 " $OUT/neg_add.sim.log && neg_ok=1
   fi
 fi

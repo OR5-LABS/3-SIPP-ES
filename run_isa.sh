@@ -35,7 +35,7 @@ GCC="${GCC:-$TCP-gcc}"
 OBJCOPY="${OBJCOPY:-$TCP-objcopy}"
 VERILATOR="${VERILATOR:-verilator --binary --timing -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC -Wno-MULTIDRIVEN -j 4}"
 
-G=shared/gandiva/rtl
+G=shared/three_sipp_esr/rtl
 R=rtl
 CELLS=(
   "$G/gandiva_pkg.sv"

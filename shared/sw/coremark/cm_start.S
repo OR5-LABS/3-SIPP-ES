@@ -1,5 +1,5 @@
-// cm_start.S — bare-metal crt0 for CoreMark on the AstraV RV32IM cores.
-// Copies initialised .data from its IMEM load address up into DRAM (the AstraV
+// cm_start.S — bare-metal crt0 for CoreMark on the OR5 RV32IM cores.
+// Copies initialised .data from its IMEM load address up into DRAM (the OR5
 // data bus only accepts stores to DRAM), zeroes .bss, sets the stack to the top
 // of DRAM, calls main(), then writes main()'s return value to tohost and spins.
     .section .text.init, "ax"

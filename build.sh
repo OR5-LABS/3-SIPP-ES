@@ -33,7 +33,7 @@ if [[ "$ACTION" == "clean" ]]; then
   echo "Cleaned"; exit 0
 fi
 
-G=shared/gandiva/rtl
+G=shared/three_sipp_esr/rtl
 R=rtl
 CELLS=(
   "$G/gandiva_pkg.sv"

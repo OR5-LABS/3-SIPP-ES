@@ -1,4 +1,4 @@
-/* AstraV bare-metal CoreMark port: mcycle CSR timing, tohost result reporting. */
+/* OR5 bare-metal CoreMark port: mcycle CSR timing, tohost result reporting. */
 #include "coremark.h"
 #include "core_portme.h"
 
@@ -38,7 +38,7 @@ ee_u32 default_num_contexts = 1;
 void portable_init(core_portable *p, int *argc, char *argv[]){ (void)argc;(void)argv; p->portable_id=1; }
 void portable_fini(core_portable *p){
     p->portable_id=0;
-    /* report elapsed cycles to the AstraV tohost so the testbench finishes */
+    /* report elapsed cycles to the OR5 tohost so the testbench finishes */
     *(volatile ee_u32 *)0x20000000 = (ee_u32)get_time();
     for(;;){}
 }

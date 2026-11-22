@@ -1,7 +1,7 @@
 // ============================================================================
-// three_sipp_es_core.sv — "3-SIPP-ES" (the ultimate weapon): the AstraV FLAGSHIP.
+// three_sipp_es_core.sv — "3-SIPP-ES" (the ultimate weapon): the OR5 FLAGSHIP.
 //
-// 3-SIPP-ES is the "does-everything" flagship of the AstraV RISC-V family. It
+// 3-SIPP-ES is the "does-everything" flagship of the OR5 RISC-V family. It
 // is a DISTINCT, from-scratch RV32IM core (it does NOT instantiate any other
 // core) whose original pipeline CONVERGES five proven family capabilities into
 // ONE datapath. It reuses only the shared STATELESS math leaf cells

@@ -14,7 +14,7 @@
 
 ---
 
-**3-SIPP-ES** (formerly *3-SIPP-ES*) is a 3-stage in-order 32-bit RISC-V processor core written in SystemVerilog. Serving as the flagship integration showcase of the AstraV core family, it combines standard integer execution with in-core memory capability bounding and hardened Gandiva math leaf cells into a compact, high-efficiency datapath.
+**3-SIPP-ES** (formerly *3-SIPP-ES*) is a 3-stage in-order 32-bit RISC-V processor core written in SystemVerilog. Serving as the flagship integration showcase of the OR5 core family, it combines standard integer execution with in-core memory capability bounding and hardened Three-SIPP-ESR math leaf cells into a compact, high-efficiency datapath.
 
 ---
 
@@ -39,7 +39,7 @@
 - **RV32IM + Zicsr**: Full implementation of base integer (`I`), hardware multiply/divide (`M`), and machine-mode CSRs (`Zicsr`).
 - **In-Core Capability Engine**: Hardware capability unit enforcing base and bound addresses (`cap_base`, `cap_len`, `cap_valid`); illegal references trap immediately before accessing architectural memory.
 - **Privilege & Traps**: Machine-mode CSRs (`mstatus`, `misa`, `mie`, `mtvec`, `mscratch`, `mepc`, `mcause`, `mtval`, `mip`, `mcycle`, `minstret`, and `cycle`/`instret` aliases), `ECALL`, `EBREAK`, illegal instruction traps, and `MRET`.
-- **Hardened Leaf Cells**: Integrates stateless math cells from Gandiva (`gandiva_pkg`, `gandiva_alu`, `gandiva_muldiv`, `gandiva_immgen`).
+- **Hardened Leaf Cells**: Integrates stateless math cells from Three-SIPP-ESR (`gandiva_pkg`, `gandiva_alu`, `gandiva_muldiv`, `gandiva_immgen`).
 - **Verilator-Native Test Environment**: High-performance compilation and regression via Verilator 5.0+, strict self-checking testbenches, and negative controls.
 
 ---
@@ -161,7 +161,7 @@ Negative control: corrupted `rv32ui/add` test is reliably flagged with `tohost =
 │   ├── three_sipp_es_core.sv      3-stage pipeline, capability logic, CSRs
 │   └── three_sipp_es_soc.sv       minimal SoC top (IMEM, DRAM, tohost)
 ├── shared/
-│   └── gandiva/rtl/            hardened stateless leaf cells (ALU, MulDiv, ImmGen, Pkg)
+│   └── three_sipp_esr/rtl/            hardened stateless leaf cells (ALU, MulDiv, ImmGen, Pkg)
 ├── tb/                         testbenches (tb_three_sipp_es, tb_three_sipp_es_isa)
 ├── coremark/                   CoreMark bare-metal port + run scripts
 ├── dhrystone/                  Dhrystone 2.1 bare-metal port + run scripts

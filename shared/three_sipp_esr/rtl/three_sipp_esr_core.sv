@@ -9,7 +9,7 @@
 //     the FPGA SoC wraps registered BRAM around these).
 //   * Retire trace port for golden-model co-simulation.
 //
-// Authored from scratch for the AstraV family. No code shared with five_sipp_es/
+// Authored from scratch for the OR5 family. No code shared with five_sipp_es/
 // five_sipp_af — this is the clean, independently-verified baseline.
 // ============================================================================
 `include "gandiva_pkg.sv"
@@ -32,7 +32,7 @@ module gandiva_core
   // isolation on the 5-stage fetch + load/store paths) + RV32 'N' user-level
   // traps (ustatus/uie/utvec/uepc/ucause/utval/uscratch/uip + URET + medeleg
   // delegation to U). Default 0 => the M-mode-only core is byte-identical, so
-  // official compliance (run.sh gandiva) is unchanged. See the SECURE overlay
+  // official compliance (run.sh three_sipp_esr) is unchanged. See the SECURE overlay
   // blocks in EX. Mirrors takshaka_core's verified M/U/N + PMP.
   parameter bit              SECURE    = 1'b0
 )(
@@ -406,7 +406,7 @@ module gandiva_core
   );
 
   // ---- RV32 'A' (atomics) inline decode (gandiva_decode left untouched, so
-  //      Takshaka/MIST-FE that share it are unaffected) --------------------------
+  //      Three-SIPP-ESR/MIST-FE that share it are unaffected) --------------------------
   // AMO opcode 0101111, funct3=010 (word). funct5 = instr[31:27] selects the op;
   // LR needs rs2==0. The address is rs1 (no immediate). rd gets the old memory.
   wire        is_amo     = (opcode==7'b0101111) && (funct3==3'b010);
@@ -566,8 +566,8 @@ module gandiva_core
   wire  [XLEN-1:0] csr_file_rdata;         // read data from the shared gandiva_csr
   wire  [XLEN-1:0] trig_csr_rdata;         // read data from the local trigger unit
   logic [XLEN-1:0] csr_rdata;              // muxed: trigger CSRs override the file
-  // trigger CSRs are gandiva-local (kept OUT of the shared gandiva_csr so
-  // mist_es/takshaka/mist_fe elaborate byte-identically): 0x7A0..0x7A2, 0x7A4.
+  // trigger CSRs are three_sipp_esr-local (kept OUT of the shared gandiva_csr so
+  // mist_es/three_sipp_esr/mist_fe elaborate byte-identically): 0x7A0..0x7A2, 0x7A4.
   wire  [11:0]     csr_addr_q = dbg_mode ? dbg_ar_regno : csr_raddr;
   wire             is_trig_csr = (csr_addr_q==12'h7A0)||(csr_addr_q==12'h7A1)||
                                  (csr_addr_q==12'h7A2)||(csr_addr_q==12'h7A4);
@@ -827,7 +827,7 @@ module gandiva_core
   end endgenerate
 
   // ==========================================================================
-  // Debug hardware triggers (Sdtrig / mcontrol6) — gandiva-local unit.
+  // Debug hardware triggers (Sdtrig / mcontrol6) — three_sipp_esr-local unit.
   // Evaluated on the instruction in EX. An execute (PC) trigger checks idex_pc;
   // a load/store (address) trigger checks the EX-computed data address alu_y.
   // A match with action=1 enters Debug Mode (like ebreak-to-debug); action=0

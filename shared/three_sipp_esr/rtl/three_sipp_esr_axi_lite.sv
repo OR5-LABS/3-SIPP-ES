@@ -1,5 +1,5 @@
 // ============================================================================
-// gandiva_axi_lite.sv — AXI4-Lite MASTER bridge for the Gandiva data port.
+// gandiva_axi_lite.sv — AXI4-Lite MASTER bridge for the Three-SIPP-ESR data port.
 //
 // Every commercial RISC-V core ships a standard bus. This wrapper adapts a
 // simple request/response memory interface (the same addr/wdata/byte-strobe

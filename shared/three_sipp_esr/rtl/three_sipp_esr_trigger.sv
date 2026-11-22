@@ -1,7 +1,7 @@
 // ============================================================================
 // gandiva_trigger.sv — RISC-V Debug hardware trigger unit (Sdtrig / mcontrol6).
 //
-// A gandiva-owned leaf cell implementing a small trigger register file exposed
+// A three_sipp_esr-owned leaf cell implementing a small trigger register file exposed
 // through the standard debug CSRs:
 //   tselect (0x7A0) — selects which trigger tdata1/tdata2 address.
 //   tdata1  (0x7A1) — per-trigger control; here type=6 (mcontrol6).
@@ -15,8 +15,8 @@
 // A match with action=1 requests entry to Debug Mode (like an ebreak-to-debug);
 // with action=0 it raises a breakpoint exception. This cell only produces the
 // match signals + holds the CSR state; the core turns a match into debug entry
-// or a trap. State is entirely local to Gandiva — the shared gandiva_csr is
-// never extended, so MIST-ES/Takshaka/MIST-FE elaborate byte-identically.
+// or a trap. State is entirely local to Three-SIPP-ESR — the shared gandiva_csr is
+// never extended, so MIST-ES/Three-SIPP-ESR/MIST-FE elaborate byte-identically.
 //
 // mcontrol6 (tdata1) layout we model (RV32, type in [31:28]):
 //   [31:28] type   = 4'h6  (mcontrol6)

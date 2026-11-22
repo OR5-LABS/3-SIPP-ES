@@ -1,5 +1,5 @@
 # ============================================================================
-# three_sipp_es_smoke.S — exercises the AstraV FLAGSHIP core end-to-end:
+# three_sipp_es_smoke.S — exercises the OR5 FLAGSHIP core end-to-end:
 #   base RV32IM arithmetic, and each converged flagship capability against
 #   hand-computed values. PASS = store 1 to 0x2000_0000; FAIL = store 2.
 #

@@ -1,4 +1,4 @@
-// benchmark.c — self-contained integer benchmark for the AstraV cores.
+// benchmark.c — self-contained integer benchmark for the OR5 cores.
 // Mix of CRC-32, insertion sort, and an 8x8 matrix multiply, repeated, with a
 // final checksum. Measures elapsed cycles via the mcycle CSR and reports the
 // cycle count through tohost (0x2000_0000). A wrong checksum reports 0xBAD so a

@@ -1,5 +1,5 @@
 // ============================================================================
-// gandiva_uart.sv -- Gandiva-owned 8-N-1 UART (console).
+// gandiva_uart.sv -- Three-SIPP-ESR-owned 8-N-1 UART (console).
 //
 // Word-addressed register map (the SoC presents word-aligned CPU accesses):
 //   0x0 W : tx data byte (writing pushes the byte to the TX shift register)

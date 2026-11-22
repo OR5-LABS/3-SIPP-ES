@@ -1,5 +1,5 @@
 # ============================================================================
-# three_sipp_es_edge.S — EDGE-CASE verification for the AstraV FLAGSHIP.
+# three_sipp_es_edge.S — EDGE-CASE verification for the OR5 FLAGSHIP.
 #   Complements three_sipp_es_smoke.S with corner cases each hand-computed
 #   against three_sipp_es_core.sv datapaths:
 #     * BSAT saturation boundaries (exact-max no-clamp, deep neg overflow,

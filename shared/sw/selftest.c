@@ -1,4 +1,4 @@
-// selftest.c — a compiler-built self-checking program for the AstraV cores.
+// selftest.c — a compiler-built self-checking program for the OR5 cores.
 // Exercises recursion (call/ret + stack), loops & branches, RV32M mul/div,
 // and load/store to DRAM (stack arrays). Returns 1 if every check passes,
 // else 2 — crt0 forwards the return value to tohost.

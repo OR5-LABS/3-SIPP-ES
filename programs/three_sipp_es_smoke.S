@@ -1,5 +1,5 @@
 # ============================================================================
-# brahmastra_smoke.S — exercises the AstraV FLAGSHIP core end-to-end:
+# three_sipp_es_smoke.S — exercises the AstraV FLAGSHIP core end-to-end:
 #   base RV32IM arithmetic, and each converged flagship capability against
 #   hand-computed values. PASS = store 1 to 0x2000_0000; FAIL = store 2.
 #
@@ -53,7 +53,7 @@
 _start:
     j    real_start
 
-# PC 0x04 : CAPABILITY-FAULT trap vector (brahmastra_core TRAP_VECTOR=0x4).
+# PC 0x04 : CAPABILITY-FAULT trap vector (three_sipp_es_core TRAP_VECTOR=0x4).
 # An out-of-bounds load/store lands here. We record that the fault fired by
 # setting s1=1 and returning to the instruction after the faulting access.
 fault_handler:

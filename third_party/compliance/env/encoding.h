@@ -1,11 +1,11 @@
 // encoding.h -- reduced RISC-V encoding constants for the riscv-tests "p"
-// environment on Brahmastra.  The official riscv-test-env submodule (which
+// environment on 3-SIPP-ES.  The official riscv-test-env submodule (which
 // carries the full generated encoding.h) is not vendored here, so this file
 // defines only the constants the vendored rv32ui / rv32um / rv32mi sources and
 // riscv_test.h actually use.  Names and values follow the RISC-V Privileged
 // Architecture specification, matching riscv-test-env/encoding.h.
-#ifndef BRAHMASTRA_ENCODING_H
-#define BRAHMASTRA_ENCODING_H
+#ifndef THREE_SIPP_ES_ENCODING_H
+#define THREE_SIPP_ES_ENCODING_H
 
 #define MSTATUS_SIE         0x00000002
 #define MSTATUS_MIE         0x00000008

@@ -14,7 +14,7 @@
 
 ---
 
-**3-SIPP-ES** (formerly *Brahmastra*) is a 3-stage in-order 32-bit RISC-V processor core written in SystemVerilog. Serving as the flagship integration showcase of the AstraV core family, it combines standard integer execution with in-core memory capability bounding and hardened Gandiva math leaf cells into a compact, high-efficiency datapath.
+**3-SIPP-ES** (formerly *3-SIPP-ES*) is a 3-stage in-order 32-bit RISC-V processor core written in SystemVerilog. Serving as the flagship integration showcase of the AstraV core family, it combines standard integer execution with in-core memory capability bounding and hardened Gandiva math leaf cells into a compact, high-efficiency datapath.
 
 ---
 
@@ -158,11 +158,11 @@ Negative control: corrupted `rv32ui/add` test is reliably flagged with `tohost =
 ├── benchmarks.md               CoreMark & Dhrystone methodology and results
 ├── tests.md                    full pass/fail results and architectural breakdown
 ├── rtl/
-│   ├── brahmastra_core.sv      3-stage pipeline, capability logic, CSRs
-│   └── brahmastra_soc.sv       minimal SoC top (IMEM, DRAM, tohost)
+│   ├── three_sipp_es_core.sv      3-stage pipeline, capability logic, CSRs
+│   └── three_sipp_es_soc.sv       minimal SoC top (IMEM, DRAM, tohost)
 ├── shared/
 │   └── gandiva/rtl/            hardened stateless leaf cells (ALU, MulDiv, ImmGen, Pkg)
-├── tb/                         testbenches (tb_brahmastra, tb_brahmastra_isa)
+├── tb/                         testbenches (tb_three_sipp_es, tb_three_sipp_es_isa)
 ├── coremark/                   CoreMark bare-metal port + run scripts
 ├── dhrystone/                  Dhrystone 2.1 bare-metal port + run scripts
 ├── programs/                   test assembly sources & hex generators

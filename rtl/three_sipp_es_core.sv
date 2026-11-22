@@ -1,13 +1,13 @@
 // ============================================================================
-// brahmastra_core.sv — "Brahmastra" (the ultimate weapon): the AstraV FLAGSHIP.
+// three_sipp_es_core.sv — "3-SIPP-ES" (the ultimate weapon): the AstraV FLAGSHIP.
 //
-// Brahmastra is the "does-everything" flagship of the AstraV RISC-V family. It
+// 3-SIPP-ES is the "does-everything" flagship of the AstraV RISC-V family. It
 // is a DISTINCT, from-scratch RV32IM core (it does NOT instantiate any other
 // core) whose original pipeline CONVERGES five proven family capabilities into
 // ONE datapath. It reuses only the shared STATELESS math leaf cells
 // (gandiva_pkg types, gandiva_alu, gandiva_muldiv, gandiva_immgen,
 // gandiva_regfile); every control path, hazard mechanism, capability datapath,
-// MAC/reduce datapath and scoreboard below is original to Brahmastra.
+// MAC/reduce datapath and scoreboard below is original to 3-SIPP-ES.
 //
 //   MICROARCHITECTURE — a compact 3-stage in-order RV32IM machine with an
 //   out-of-order writeback tail:
@@ -35,7 +35,7 @@
 //       int8 lanes of rs1 to a scalar sum, with a per-lane predicate mask taken
 //       from the low nibble of rs2 (active-lane reduction, like a warp reduce).
 //   (e) PQC MMIO  (netra-class): a TRNG + capability-ID + sponge block lives in
-//       brahmastra_soc.sv at 0x1000_0000 (this core issues ordinary loads/stores
+//       three_sipp_es_soc.sv at 0x1000_0000 (this core issues ordinary loads/stores
 //       to it; the capability window is opened to cover it in the smoke).
 //
 //   PRIVILEGED STATE — machine mode only (no U/S mode, no PMP, no virtual
@@ -58,7 +58,7 @@
 // ============================================================================
 `include "gandiva_pkg.sv"
 
-module brahmastra_core
+module three_sipp_es_core
   import gandiva_pkg::*;
 #(
   parameter logic [XLEN-1:0] TRAP_VECTOR = 32'h0000_0004, // cap-fault handler PC
@@ -137,7 +137,7 @@ module brahmastra_core
   // is set when a long op is launched to rd and cleared when it completes. All
   // operand reads (rs1/rs2/rd_old) source from shadow_regs with WB forwarding.
   // A shared 1-write-port gandiva_regfile cannot carry two simultaneous
-  // writebacks to distinct regs, so Brahmastra owns its register state directly.
+  // writebacks to distinct regs, so 3-SIPP-ES owns its register state directly.
   // ==========================================================================
   logic [XLEN-1:0] shadow_regs [0:31];
   logic [31:0]     sb_busy;              // scoreboard: reg busy (long op targets it)
@@ -375,7 +375,7 @@ module brahmastra_core
 
   // ==========================================================================
   // Zicsr : machine-mode CSR file + trap state.
-  // Brahmastra executes entirely in machine mode (no U/S mode, no PMP, no
+  // 3-SIPP-ES executes entirely in machine mode (no U/S mode, no PMP, no
   // virtual memory), so mstatus.MPP is hardwired to 2'b11 and only MIE/MPIE
   // are stateful. mtvec is direct mode only (MODE hardwired to 0).
   // ==========================================================================

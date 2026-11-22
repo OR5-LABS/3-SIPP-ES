@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # run_isa.sh -- build & run the OFFICIAL riscv-tests suites for the ISA
-# Brahmastra implements (RV32IM + Zicsr): rv32ui, rv32um and rv32mi.
+# 3-SIPP-ES implements (RV32IM + Zicsr): rv32ui, rv32um and rv32mi.
 #
 # The tests are built against the riscv-tests "p" environment adapted to the
-# Brahmastra SoC (third_party/compliance/env: image linked at the DRAM base
+# 3-SIPP-ES SoC (third_party/compliance/env: image linked at the DRAM base
 # 0x8000_0000, result written to the memory-mapped tohost register at
-# 0x2000_0000) and run on tb/tb_brahmastra_isa.sv driving the unmodified
-# brahmastra_core + brahmastra_soc under Verilator. PASS = a tohost write of 1.
+# 0x2000_0000) and run on tb/tb_three_sipp_es_isa.sv driving the unmodified
+# three_sipp_es_core + three_sipp_es_soc under Verilator. PASS = a tohost write of 1.
 #
 # Tests that cannot run on this core are listed in SKIP below with the reason
 # and reported as SKIP -- never dropped silently.
@@ -43,7 +43,7 @@ CELLS=(
   "$G/gandiva_muldiv.sv"
   "$G/gandiva_immgen.sv"
 )
-CORE=( "$R/brahmastra_core.sv" "$R/brahmastra_soc.sv" )
+CORE=( "$R/three_sipp_es_core.sv" "$R/three_sipp_es_soc.sv" )
 
 CMP=third_party/compliance; ENV=$CMP/env
 MARCH=rv32im_zicsr
@@ -53,15 +53,15 @@ mkdir -p $OUT sim
 
 # suite/test -> the reason it cannot run here (reported as SKIP, never dropped).
 declare -A SKIP=(
-  [rv32ui/fence_i]="does not assemble for this core's ISA string (rv32im_zicsr): fence.i needs Zifencei, and the test also patches its own code, which brahmastra_soc's IMEM cannot do -- it has no data-side write port"
-  [rv32ui/ma_data]="needs misaligned load/store in hardware or a trap-and-emulate handler; Brahmastra raises load/store-address-misaligned exceptions instead, as rv32mi/ma_addr and the rv32mi *-misaligned tests check"
-  [rv32mi/breakpoint]="needs the Sdtrig debug triggers (tselect/tdata1/tdata2); Brahmastra implements no debug trigger module"
-  [rv32mi/pmpaddr]="needs the PMP CSRs (pmpcfg0/pmpaddr0..); Brahmastra has no PMP -- its memory protection is the in-core capability register, covered by build.sh and build_edge.sh"
+  [rv32ui/fence_i]="does not assemble for this core's ISA string (rv32im_zicsr): fence.i needs Zifencei, and the test also patches its own code, which three_sipp_es_soc's IMEM cannot do -- it has no data-side write port"
+  [rv32ui/ma_data]="needs misaligned load/store in hardware or a trap-and-emulate handler; 3-SIPP-ES raises load/store-address-misaligned exceptions instead, as rv32mi/ma_addr and the rv32mi *-misaligned tests check"
+  [rv32mi/breakpoint]="needs the Sdtrig debug triggers (tselect/tdata1/tdata2); 3-SIPP-ES implements no debug trigger module"
+  [rv32mi/pmpaddr]="needs the PMP CSRs (pmpcfg0/pmpaddr0..); 3-SIPP-ES has no PMP -- its memory protection is the in-core capability register, covered by build.sh and build_edge.sh"
 )
 
-echo "== Compiling tb_brahmastra_isa (Verilator) =="
-$VERILATOR -I"$G" -I"$R" --Mdir sim -o tb_brahmastra_isa \
-  "${CELLS[@]}" "${CORE[@]}" tb/tb_brahmastra_isa.sv > $OUT/build.log 2>&1 || {
+echo "== Compiling tb_three_sipp_es_isa (Verilator) =="
+$VERILATOR -I"$G" -I"$R" --Mdir sim -o tb_three_sipp_es_isa \
+  "${CELLS[@]}" "${CORE[@]}" tb/tb_three_sipp_es_isa.sv > $OUT/build.log 2>&1 || {
     tail -20 $OUT/build.log
     echo "ISA sim build failed"
     exit 1
@@ -88,7 +88,7 @@ for d in $SUITES; do
       printf "  %-22s FAIL [build error, see %s]\n" "$d/$t" "$OUT/$d-$t.cc.log"
       fail=$((fail+1)); failed="$failed $d/$t"; continue
     fi
-    sim/tb_brahmastra_isa +IMEM=$OUT/$d-$t.hex > $OUT/$d-$t.sim.log 2>&1; vrc=$?
+    sim/tb_three_sipp_es_isa +IMEM=$OUT/$d-$t.hex > $OUT/$d-$t.sim.log 2>&1; vrc=$?
     if [ $vrc -eq 0 ] && grep -q "\[TB\] PASS" $OUT/$d-$t.sim.log; then
       printf "  %-22s PASS\n" "$d/$t"; pass=$((pass+1))
     else
@@ -112,7 +112,7 @@ if ! cmp -s $OUT/neg_add_body.S $CMP/riscv-tests/isa/rv64ui/add.S; then
   printf '#include "riscv_test.h"\n#undef RVTEST_RV64U\n#define RVTEST_RV64U RVTEST_RV32U\n#include "neg_add_body.S"\n' \
     > $OUT/neg_add.S
   if build_isa $OUT/neg_add.S $OUT/neg_add; then
-    sim/tb_brahmastra_isa +IMEM=$OUT/neg_add.hex > $OUT/neg_add.sim.log 2>&1
+    sim/tb_three_sipp_es_isa +IMEM=$OUT/neg_add.hex > $OUT/neg_add.sim.log 2>&1
     grep -q "tohost = 0x00000005 " $OUT/neg_add.sim.log && neg_ok=1
   fi
 fi

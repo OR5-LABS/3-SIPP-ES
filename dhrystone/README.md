@@ -1,6 +1,6 @@
-# Dhrystone on Brahmastra
+# Dhrystone on 3-SIPP-ES
 
-This directory contains a bare-metal **Dhrystone 2.1** port for the **Brahmastra RV32IM** processor.
+This directory contains a bare-metal **Dhrystone 2.1** port for the **3-SIPP-ES RV32IM** processor.
 
 ## Toolchain & Environment
 
@@ -17,10 +17,10 @@ The benchmark is compiled for a 32-bit RISC-V target with the `IM` extensions (I
 
 ## Performance Results
 
-Brahmastra achieves a score of **1.51 DMIPS/MHz** in simulation.
+3-SIPP-ES achieves a score of **1.51 DMIPS/MHz** in simulation.
 
 ### Simulation
-- **Environment**: Verilator testbench (`tb_brahmastra`)
+- **Environment**: Verilator testbench (`tb_three_sipp_es`)
 - **Execution**: 10,000 iterations (default) / 1,000 iterations (quick test)
 - **DMIPS**: 75.48 (at 50 MHz)
 - **DMIPS/MHz**: 1.509
@@ -47,7 +47,7 @@ dhrystone/
 ## Simulation flow
 
 The simulation script compiles the firmware and runs it through the Verilator
-`tb_brahmastra` model in one command. Results are printed to stdout.
+`tb_three_sipp_es` model in one command. Results are printed to stdout.
 
 ### Quick start
 

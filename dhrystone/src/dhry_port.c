@@ -1,10 +1,10 @@
 /*
- * dhry_port.c — Bare-metal RISC-V port for the Brahmastra SoC.
+ * dhry_port.c — Bare-metal RISC-V port for the 3-SIPP-ES SoC.
  *
  * Provides:
  *   uart_putc()   — write one byte to simulated UART TX port (0x1000_0000)
  *   dhr_printf()  — minimal printf
- *   read_mtime()  — return mcycle CSR from Brahmastra core
+ *   read_mtime()  — return mcycle CSR from 3-SIPP-ES core
  *   string & mem functions for bare-metal runtime
  */
 #include "dhry.h"

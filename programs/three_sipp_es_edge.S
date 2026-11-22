@@ -1,7 +1,7 @@
 # ============================================================================
-# brahmastra_edge.S — EDGE-CASE verification for the AstraV FLAGSHIP.
-#   Complements brahmastra_smoke.S with corner cases each hand-computed
-#   against brahmastra_core.sv datapaths:
+# three_sipp_es_edge.S — EDGE-CASE verification for the AstraV FLAGSHIP.
+#   Complements three_sipp_es_smoke.S with corner cases each hand-computed
+#   against three_sipp_es_core.sv datapaths:
 #     * BSAT saturation boundaries (exact-max no-clamp, deep neg overflow,
 #       fits-exactly no-clamp)
 #     * BDOT maximum-magnitude signed product

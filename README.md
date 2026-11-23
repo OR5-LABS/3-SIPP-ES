@@ -2,19 +2,20 @@
 
 # 3-SIPP-ES
 
-**Fast, Lightweight 3-Stage 32-bit RISC-V Processor Core with In-Core Capability Bounds**
-
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow" alt="License: MIT"/></a>
-  <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5?logo=linkedin&logoColor=white" alt="LinkedIn Follow"/></a>
-  <a href="https://or5.org"><img src="https://img.shields.io/badge/Visit-or5.org-purple?logo=google-chrome&logoColor=white" alt="Visit or5.org"/></a>
+  <img src="https://img.shields.io/badge/ISA-RV32IM-green" alt="ISA"/>
+  <img src="https://img.shields.io/badge/Extensions-Zicsr%20%2B%20Capability-purple" alt="Extensions"/>
+  <img src="https://img.shields.io/badge/Architecture-3--Stage%20Pipelined-blue" alt="Architecture"/>
+  <img src="https://img.shields.io/badge/License-MIT-green" alt="License"/>
+  <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5" alt="LinkedIn Follow"/></a>
+  <a href="https://or5.org"><img src="https://img.shields.io/badge/Visit-or5.org-brightgreen?logo=google-chrome" alt="Visit or5.org"/></a>
 </p>
 
 </div>
 
----
+A fast, lightweight **RV32IM** 3-stage in-order processor core in synthesizable SystemVerilog. Built around a high-IPC 3-stage pipeline with non-blocking out-of-order writeback for multi-cycle arithmetic, 3-SIPP-ES integrates hardware memory capability bounds checking and machine-mode privilege controls to deliver high throughput and architectural safety for embedded systems.
 
-**3-SIPP-ES** (formerly *3-SIPP-ES*) is a 3-stage in-order 32-bit RISC-V processor core written in SystemVerilog. Serving as the flagship integration showcase of the OR5 core family, it combines standard integer execution with in-core memory capability bounding and hardened Three-SIPP-ESR math leaf cells into a compact, high-efficiency datapath.
+<!-- Architectural diagram on hold per project roadmap -->
 
 ---
 
@@ -22,65 +23,71 @@
 
 | | |
 | :--- | :--- |
-| **ISA** | `RV32IM + Zicsr` |
-| **Pipeline** | 3-stage in-order (Fetch / Decode-Execute / Writeback) with non-blocking writeback tail |
+| **ISA** | `RV32IM_Zicsr` + Capability Bounding Extension |
+| **Pipeline** | 3-stage in-order (`Fetch` → `Decode-Execute` → `Writeback`) with non-blocking WB tail |
 | **Memory Protection** | In-core capability bounding registers (`BSETBND` / `BCHKB`) with dedicated trap vector |
 | **Privilege Modes** | Machine mode (`M`) |
-| **Bus Interfaces** | Dedicated Harvard memory bus (synchronous IMEM + DRAM) |
-| **Simulation Engine** | Verilator 5.0+ (native) |
-| **Arch Compliance** | Official RISC-V International `riscv-tests` (rv32ui, rv32um, rv32mi) |
-| **Target FPGA** | Artix-7 100T (Digilent Arty A7) |
+| **Bus Interfaces** | Dedicated Harvard memory bus (synchronous 64 KB IMEM + 64 KB DRAM) |
+| **Debug** | RISC-V Debug Module with DMI abstract commands (GPR read/write) |
+| **Arch Compliance** | Official RISC-V International `riscv-tests` (62/66 PASS) |
+| **Simulation Engine** | Cycle-accurate Verilator 5.0+ |
+| **Target FPGA** | AMD Xilinx Artix-7 100T (Digilent Arty A7) |
 
 ---
 
 ## Features
 
-- **3-Stage Pipeline**: Single-issue in-order `IF → DE → WB` with a non-blocking out-of-order writeback tail for multi-cycle arithmetic (division).
-- **RV32IM + Zicsr**: Full implementation of base integer (`I`), hardware multiply/divide (`M`), and machine-mode CSRs (`Zicsr`).
-- **In-Core Capability Engine**: Hardware capability unit enforcing base and bound addresses (`cap_base`, `cap_len`, `cap_valid`); illegal references trap immediately before accessing architectural memory.
-- **Privilege & Traps**: Machine-mode CSRs (`mstatus`, `misa`, `mie`, `mtvec`, `mscratch`, `mepc`, `mcause`, `mtval`, `mip`, `mcycle`, `minstret`, and `cycle`/`instret` aliases), `ECALL`, `EBREAK`, illegal instruction traps, and `MRET`.
-- **Hardened Leaf Cells**: Integrates stateless math cells from Three-SIPP-ESR (`gandiva_pkg`, `gandiva_alu`, `gandiva_muldiv`, `gandiva_immgen`).
-- **Verilator-Native Test Environment**: High-performance compilation and regression via Verilator 5.0+, strict self-checking testbenches, and negative controls.
+- **3-Stage Pipeline:** Single-issue in-order `IF → DE → WB` with a non-blocking out-of-order writeback tail for multi-cycle arithmetic (division).
+- **RV32IM + Zicsr Support:** Full implementation of base integer (`I`), hardware multiply/divide (`M`), and machine-mode CSRs (`Zicsr`).
+- **In-Core Capability Engine:** Hardware capability unit enforcing base and bound addresses (`cap_base`, `cap_len`, `cap_valid`); illegal references trap immediately before accessing architectural memory.
+- **Privilege & Traps:** Full machine-mode CSRs (`mstatus`, `misa`, `mie`, `mtvec`, `mscratch`, `mepc`, `mcause`, `mtval`, `mip`, `mcycle`, `minstret`, and `cycle`/`instret` aliases), `ECALL`, `EBREAK`, illegal instruction traps, and `MRET`.
+- **Hardened Leaf Cells:** Integrates hardened stateless math cells (`alu`, `muldiv`, `immgen`, `pkg`).
+- **Verilator-Native Test Environment:** High-performance compilation and regression via Verilator 5.0+, strict self-checking testbenches, and negative controls.
+- **Clean Synthesizable RTL:** Pure SystemVerilog design with no proprietary IP blocks or vendor-locked primitives.
 
 ---
 
 ## Resource Utilization
 
-Synthesized targeting the **Xilinx Artix-7 100T** (`xc7a100tcsg324-1`) on the Digilent Arty A7 evaluation board.
+Synthesized and implemented targeting the **AMD Xilinx Artix-7 100T** (`xc7a100tcsg324-1`) on the Digilent Arty A7 evaluation board.
 
-| Configuration | Slice LUTs | Registers (FF) | DSP48E1 | BRAM (36Kb) |
-| :--- | :---: | :---: | :---: | :---: |
-| 3-SIPP-ES Core (RV32IM + Zicsr + Cap) | ~4,200 | ~1,850 | 8 | 0 |
-| Evaluation SoC Subsystem | ~5,100 | ~2,050 | 8 | 4 |
+| Configuration | Slice LUTs | Registers (FF) | DSP48E1 | BRAM (36Kb) | Target Platform |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **3-SIPP-ES Core (RV32IM + Zicsr + Cap)** | ~4,200 | ~1,850 | 8 | 0 | — |
+| **Evaluation SoC Subsystem** | ~5,100 | ~2,050 | 8 | 4 | Digilent Arty A7 |
 
 ---
 
 ## Benchmark Metrics
 
-Measured in Verilator simulation (100 MHz equivalent clock).
+Measured in cycle-accurate Verilator simulation compiled with `riscv-none-elf-gcc -O2 -march=rv32im -mabi=ilp32`.
 
-| Benchmark | Result |
-| :--- | :--- |
-| CoreMark (10 iterations) | **2.68 CoreMark/MHz** |
-| Dhrystone 2.1 (1,000 runs) | **1.509 DMIPS/MHz** |
+| Benchmark | Workload | Status | Result / Metric |
+| :--- | :--- | :---: | :--- |
+| **CoreMark 1.0** | 100 iterations | **PASS** | **2.68 CoreMark/MHz** (37,306,074 cycles, CRCs Validated) |
+| **Dhrystone 2.1** | 1,000 runs | **PASS** | **1.509 DMIPS/MHz** (2,651 Dhrystones/sec/MHz) |
 
 ```bash
-cd coremark  && ./run_coremark.sh
+# Run CoreMark simulation via Verilator
+cd coremark && ./run_coremark.sh
+
+# Run Dhrystone simulation via Verilator
 cd dhrystone && ./run_dhrystone.sh
 ```
 
-Detailed results, compiler flags, and methodology: **[benchmarks.md](benchmarks.md)**
+Detailed results, compiler flags, and methodology: **[benchmarks.md](benchmarks.md)**.
 
 ---
 
 ## Requirements
 
-| Tool | Version |
-| :--- | :--- |
-| Verilator | 5.0 or later |
-| Python | 3.10 or later |
-| RISC-V GCC | `riscv-none-elf-*` or `riscv64-unknown-elf-*` (needed for benchmarks, ISA tests) |
-| Vivado | 2023.2 (optional, FPGA implementation only) |
+| Tool | Version | Purpose |
+| :--- | :--- | :--- |
+| **Verilator** | 5.018 or later | Cycle-accurate RTL simulation for benchmarks & verification |
+| **Icarus Verilog** | 12.0 or later | Core simulation (`iverilog` / `vvp`) |
+| **Python** | 3.10 or later | Test-program builders, co-simulation, report generation |
+| **RISC-V GCC** | 13.0 or later (`riscv-none-elf-*` or `riscv64-unknown-elf-*`) | Compiling firmware, test suites, and benchmarks |
+| **Vivado** | 2023.2 *(optional)* | FPGA synthesis and implementation for Arty A7 |
 
 Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 
@@ -88,7 +95,7 @@ Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 
 ## Build & Test
 
-A single top-level **Makefile** covers the most common workflows. For running individual workflows use `build.sh` or the test runners.
+A single top-level **Makefile** covers standard workflows. For running individual workflows use `build.sh` or the test runners.
 
 ### Makefile targets
 
@@ -106,22 +113,20 @@ make help         # list all targets
 
 ```bash
 ./build.sh            # smoke test: ALU, mul/div, CSRs, capability access
-./build.sh clean      # remove simulation build artifacts
 ./build_edge.sh       # capability boundary edge cases and trap firing
+./run_isa.sh          # official RISC-V ISA compliance test runner
+./run_tests.sh        # regression runner against tests/expected.txt
+./build.sh clean      # remove simulation build artifacts
 ```
 
----
+### What each test covers
 
-## Verification Suite
-
-| Target | What is Covered |
-| :--- | :--- |
-| `build.sh` | Core smoke test: instruction execution, arithmetic, CSR access, tohost write |
-| `build_edge.sh` | Capability edge test: bounds violation traps on dedicated vector |
-| `run_isa.sh` | Official RISC-V `riscv-tests` suites + negative control defect detection |
-| `run_tests.sh` | CI regression driver checking against `tests/expected.txt` |
-| `coremark` | EEMBC CoreMark 1.0 bare-metal benchmark (validated execution) |
-| `dhrystone` | Dhrystone 2.1 synthetic benchmark suite |
+| Test | Target | What it covers |
+| :--- | :--- | :--- |
+| `build.sh` | Core smoke | Instruction execution, arithmetic, CSR access, tohost write |
+| `build_edge.sh` | Capability edge | Bounds violation traps on dedicated vector |
+| `run_isa.sh` | ISA Compliance | Official RISC-V `riscv-tests` suites + negative control defect detection |
+| `run_tests.sh` | CI Regression | Full regression battery checked against `tests/expected.txt` |
 
 Full pass/fail results and per-test details are in **[tests.md](tests.md)**.
 
@@ -130,6 +135,8 @@ Full pass/fail results and per-test details are in **[tests.md](tests.md)**.
 ## RISC-V Architectural Compliance
 
 Verified against official **RISC-V International** `riscv-tests` suites (`rv32ui`, `rv32um`, `rv32mi`):
+
+### Official Berkeley ISA Tests (`riscv-tests`)
 
 ```bash
 make isa             # or: ./run_isa.sh
@@ -146,11 +153,27 @@ Negative control: corrupted `rv32ui/add` test is reliably flagged with `tohost =
 
 ---
 
+## In-Core Capability Bounding Architecture
+
+3-SIPP-ES enforces spatial memory protection using architectural capability bound registers:
+
+| Mechanism | Register / Signal | Description |
+| :--- | :--- | :--- |
+| **Base Register** | `cap_base` | Lower memory boundary address for checked memory operations |
+| **Bound / Limit** | `cap_len` | Size / limit of the active capability window |
+| **Valid Flag** | `cap_valid` | Latched validity flag activating hardware enforcement |
+| **`BSETBND`** | `rs1, rs2` | Sets `cap_base = rs1` and `cap_len = rs2`, asserting `cap_valid` |
+| **`BCHKB`** | `rs1, rs2` | Verifies memory access range `[rs1 .. rs1+rs2]` falls inside `[cap_base .. cap_base+cap_len]` |
+| **Fault Reaction** | Dedicated Trap Vector | Bounds violations immediately trap prior to issuing memory request beats |
+
+---
+
 ## Repository Layout
 
 ```
 3-SIPP-ES/
 ├── Makefile                    top-level build entry point (sim, test, bench, isa)
+├── README.md                   core overview, specifications, and documentation
 ├── build.sh                    Verilator smoke build & test driver
 ├── build_edge.sh               capability edge test runner
 ├── run_isa.sh                  official riscv-tests ISA suite runner
@@ -158,10 +181,10 @@ Negative control: corrupted `rv32ui/add` test is reliably flagged with `tohost =
 ├── benchmarks.md               CoreMark & Dhrystone methodology and results
 ├── tests.md                    full pass/fail results and architectural breakdown
 ├── rtl/
-│   ├── three_sipp_es_core.sv      3-stage pipeline, capability logic, CSRs
-│   └── three_sipp_es_soc.sv       minimal SoC top (IMEM, DRAM, tohost)
+│   ├── three_sipp_es_core.sv   3-stage pipeline, capability logic, CSRs
+│   └── three_sipp_es_soc.sv    minimal SoC top (IMEM, DRAM, tohost)
 ├── shared/
-│   └── three_sipp_esr/rtl/            hardened stateless leaf cells (ALU, MulDiv, ImmGen, Pkg)
+│   └── three_sipp_esr/rtl/     hardened stateless leaf cells (ALU, MulDiv, ImmGen, Pkg)
 ├── tb/                         testbenches (tb_three_sipp_es, tb_three_sipp_es_isa)
 ├── coremark/                   CoreMark bare-metal port + run scripts
 ├── dhrystone/                  Dhrystone 2.1 bare-metal port + run scripts
@@ -174,4 +197,4 @@ Negative control: corrupted `rv32ui/add` test is reliably flagged with `tohost =
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE) — free for commercial, research, and academic use.

@@ -49,12 +49,17 @@ A fast, lightweight **RV32IM** 3-stage in-order processor core in synthesizable 
 
 ## Resource Utilization
 
-Synthesized and implemented targeting the **AMD Xilinx Artix-7 100T** (`xc7a100tcsg324-1`) on the Digilent Arty A7 evaluation board.
+Synthesized and implemented with **AMD Vivado** targeting the **Digilent Arty A7-100T** FPGA (`xc7a100tcsg324-1`).
 
-| Configuration | Slice LUTs | Registers (FF) | DSP48E1 | BRAM (36Kb) | Target Platform |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **3-SIPP-ES Core (RV32IM + Zicsr + Cap)** | ~4,200 | ~1,850 | 8 | 0 | — |
-| **Evaluation SoC Subsystem** | ~5,100 | ~2,050 | 8 | 4 | Digilent Arty A7 |
+| Component / Target | Slice LUTs | Logic LUTs | Memory LUTs | Registers (FF) | DSP48E1 | Block RAM | LUT Utilization |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **3-SIPP-ES Core (OOC)** | **5,102** | 5,102 | 0 | **1,976** | **12** | **0** | **8.0%** |
+
+- **Target Device**: Digilent Arty A7-100T (`xc7a100tcsg324-1`)
+- **Slice LUTs**: 5,102 (5,102 Logic, 0 Memory / LUTRAM) — 8.0% utilization (out of 63,400)
+- **Flip-Flops (Registers)**: 1,976
+- **DSP Slices (DSP48E1)**: 12
+- **Block RAM**: 0 BRAM
 
 ---
 

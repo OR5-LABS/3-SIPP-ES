@@ -65,22 +65,26 @@ Synthesized and implemented with **AMD Vivado** targeting the **Digilent Arty A7
 
 ## Benchmark Metrics
 
-Measured in cycle-accurate Verilator simulation compiled with `riscv-none-elf-gcc -O2 -march=rv32im -mabi=ilp32`.
+Measured in cycle-accurate Verilator simulation and bare-metal execution on physical FPGA silicon targeting the **Digilent Arty A7-100T** (`xc7a100tcsg324-1`).
 
-| Benchmark | Workload | Status | Result / Metric |
-| :--- | :--- | :---: | :--- |
-| **CoreMark 1.0** | 100 iterations | **PASS** | **2.68 CoreMark/MHz** (37,306,074 cycles, CRCs Validated) |
-| **Dhrystone 2.1** | 1,000 runs | **PASS** | **1.509 DMIPS/MHz** (2,651 Dhrystones/sec/MHz) |
+| Benchmark | Simulation (Verilator) | FPGA (Arty A7-100T @ 50 MHz) |
+| :--- | :--- | :--- |
+| **CoreMark 1.0** (10 iterations) | **2.68 CoreMark/MHz** (372,523 cycles/iter, CRC Validated) | **2.68 CoreMark/MHz** (134.0 CoreMark) |
+| **Dhrystone 2.1** (1,000 runs) | **1.509 DMIPS/MHz** (399 cycles/run, 132,613 Dhrystones/sec @ 50 MHz) | **1.509 DMIPS/MHz** (75.48 DMIPS) |
 
 ```bash
-# Run CoreMark simulation via Verilator
-cd coremark && ./run_coremark.sh
+# Run CoreMark simulation
+cd coremark && ./run_coremark_10.sh
 
-# Run Dhrystone simulation via Verilator
+# Run Dhrystone simulation
 cd dhrystone && ./run_dhrystone.sh
+
+# Build & run benchmarks on physical Arty A7-100T FPGA
+cd coremark && ./run_coremark_arty.sh
+cd dhrystone && ./run_dhrystone_arty.sh
 ```
 
-Detailed results, compiler flags, and methodology: **[benchmarks.md](benchmarks.md)**.
+Detailed results, compiler flags, and methodology: **[benchmarks.md](benchmarks.md)**
 
 ---
 

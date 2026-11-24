@@ -1,5 +1,5 @@
 // ============================================================================
-// gandiva_trigger.sv — RISC-V Debug hardware trigger unit (Sdtrig / mcontrol6).
+// three_sipp_esr_trigger.sv — RISC-V Debug hardware trigger unit (Sdtrig / mcontrol6).
 //
 // A three_sipp_esr-owned leaf cell implementing a small trigger register file exposed
 // through the standard debug CSRs:
@@ -15,7 +15,7 @@
 // A match with action=1 requests entry to Debug Mode (like an ebreak-to-debug);
 // with action=0 it raises a breakpoint exception. This cell only produces the
 // match signals + holds the CSR state; the core turns a match into debug entry
-// or a trap. State is entirely local to Three-SIPP-ESR — the shared gandiva_csr is
+// or a trap. State is entirely local to Three-SIPP-ESR — the shared three_sipp_esr_csr is
 // never extended, so MIST-ES/Three-SIPP-ESR/MIST-FE elaborate byte-identically.
 //
 // mcontrol6 (tdata1) layout we model (RV32, type in [31:28]):
@@ -32,10 +32,10 @@
 //   [1]     store   (fire on store to tdata2)
 //   [0]     load    (fire on load from tdata2)
 // ============================================================================
-`include "gandiva_pkg.sv"
+`include "three_sipp_esr_pkg.sv"
 
-module gandiva_trigger
-  import gandiva_pkg::*;
+module three_sipp_esr_trigger
+  import three_sipp_esr_pkg::*;
 #(
   parameter int unsigned NTRIG = 2   // number of trigger slots
 )(

@@ -1,7 +1,7 @@
 // ============================================================================
-// gandiva_regfile_ecc.sv — 32x32 register file with SECDED ECC on the storage.
+// three_sipp_esr_regfile_ecc.sv — 32x32 register file with SECDED ECC on the storage.
 //
-// Drop-in for gandiva_regfile (same read/write ports) that protects every GPR
+// Drop-in for three_sipp_esr_regfile (same read/write ports) that protects every GPR
 // with a SECDED(39,32) Hamming code: single-bit storage errors are CORRECTED on
 // read, double-bit errors are DETECTED (flagged uncorrectable). This is the
 // register-file ECC hardening OpenTitan's Ibex ships as a fault countermeasure.
@@ -12,10 +12,10 @@
 // 6 Hamming check bits (distinct nonzero, non-power-of-2 column codes per data
 // bit) + 1 overall parity = 7 ECC bits per 32-bit word.
 // ============================================================================
-`include "gandiva_pkg.sv"
+`include "three_sipp_esr_pkg.sv"
 
-module gandiva_regfile_ecc
-  import gandiva_pkg::*;
+module three_sipp_esr_regfile_ecc
+  import three_sipp_esr_pkg::*;
 #(
   parameter bit WRITE_FIRST = 1
 )(

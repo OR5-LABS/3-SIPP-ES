@@ -1,5 +1,5 @@
 // ============================================================================
-// gandiva_uart.sv -- Three-SIPP-ESR-owned 8-N-1 UART (console).
+// three_sipp_esr_uart.sv -- Three-SIPP-ESR-owned 8-N-1 UART (console).
 //
 // Word-addressed register map (the SoC presents word-aligned CPU accesses):
 //   0x0 W : tx data byte (writing pushes the byte to the TX shift register)
@@ -17,7 +17,7 @@
 // ============================================================================
 `default_nettype none
 
-module gandiva_uart #(
+module three_sipp_esr_uart #(
   parameter int CLK_HZ       = 50_000_000,
   parameter int BAUD         = 115_200,
   parameter int BAUD_DIV_RST = CLK_HZ / BAUD

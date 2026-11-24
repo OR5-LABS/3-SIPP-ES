@@ -5,8 +5,8 @@
 // is a DISTINCT, from-scratch RV32IM core (it does NOT instantiate any other
 // core) whose original pipeline CONVERGES five proven family capabilities into
 // ONE datapath. It reuses only the shared STATELESS math leaf cells
-// (gandiva_pkg types, gandiva_alu, gandiva_muldiv, gandiva_immgen,
-// gandiva_regfile); every control path, hazard mechanism, capability datapath,
+// (three_sipp_esr_pkg types, three_sipp_esr_alu, three_sipp_esr_muldiv, three_sipp_esr_immgen,
+// three_sipp_esr_regfile); every control path, hazard mechanism, capability datapath,
 // MAC/reduce datapath and scoreboard below is original to 3-SIPP-ES.
 //
 //   MICROARCHITECTURE — a compact 3-stage in-order RV32IM machine with an
@@ -56,10 +56,10 @@
 //     funct3=3 (any f7) : BMAC    rd,rs1,rs2   multi-cycle 32x32 MAC into rd
 //                                              (rd += rs1*rs2), scoreboard-tracked
 // ============================================================================
-`include "gandiva_pkg.sv"
+`include "three_sipp_esr_pkg.sv"
 
 module three_sipp_es_core
-  import gandiva_pkg::*;
+  import three_sipp_esr_pkg::*;
 #(
   parameter logic [XLEN-1:0] TRAP_VECTOR = 32'h0000_0004, // cap-fault handler PC
   parameter logic [XLEN-1:0] RESET_PC    = 32'h0000_0000  // PC out of reset
@@ -123,7 +123,7 @@ module three_sipp_es_core
   wire [6:0] funct7 = de_instr[31:25];
 
   wire [XLEN-1:0] imm_i, imm_s, imm_b, imm_u, imm_j;
-  gandiva_immgen u_imm (
+  three_sipp_esr_immgen u_imm (
     .instr(de_instr), .imm_i(imm_i), .imm_s(imm_s),
     .imm_b(imm_b), .imm_u(imm_u), .imm_j(imm_j)
   );
@@ -136,7 +136,7 @@ module three_sipp_es_core
   // needs no write-port arbitration (unlike a 1-write-port RF). The busy bitmap
   // is set when a long op is launched to rd and cleared when it completes. All
   // operand reads (rs1/rs2/rd_old) source from shadow_regs with WB forwarding.
-  // A shared 1-write-port gandiva_regfile cannot carry two simultaneous
+  // A shared 1-write-port three_sipp_esr_regfile cannot carry two simultaneous
   // writebacks to distinct regs, so 3-SIPP-ES owns its register state directly.
   // ==========================================================================
   logic [XLEN-1:0] shadow_regs [0:31];
@@ -294,7 +294,7 @@ module three_sipp_es_core
         is_lui   ? 32'd0 : op_rs1;
   wire [XLEN-1:0] alu_b = alu_use_imm ? alu_b_imm : op_rs2;
   wire [XLEN-1:0] alu_y;
-  gandiva_alu u_alu (.op(alu_op), .a(alu_a), .b(alu_b), .y(alu_y));
+  three_sipp_esr_alu u_alu (.op(alu_op), .a(alu_a), .b(alu_b), .y(alu_y));
 
   // ==========================================================================
   // (c) FUSED int8x4 dot-product (BDOT) + SATURATING add (BSAT)
@@ -379,7 +379,7 @@ module three_sipp_es_core
   // virtual memory), so mstatus.MPP is hardwired to 2'b11 and only MIE/MPIE
   // are stateful. mtvec is direct mode only (MODE hardwired to 0).
   // ==========================================================================
-  // CSR numbers the shared gandiva_pkg does not carry.
+  // CSR numbers the shared three_sipp_esr_pkg does not carry.
   localparam logic [11:0] CSR_MIMPID    = 12'hF13;
   localparam logic [11:0] CSR_CYCLE     = 12'hC00;
   localparam logic [11:0] CSR_INSTRET   = 12'hC02;
@@ -535,7 +535,7 @@ module three_sipp_es_core
 
   logic            md_busy, md_done;
   logic [XLEN-1:0] md_result;
-  gandiva_muldiv u_md (
+  three_sipp_esr_muldiv u_md (
     .clk(clk), .rst(rst), .start(lo_start), .op(md_op),
     .a(op_rs1), .b(op_rs2), .busy(md_busy), .done(md_done), .result(md_result)
   );

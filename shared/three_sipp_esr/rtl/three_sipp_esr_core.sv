@@ -1,9 +1,9 @@
 // ============================================================================
-// gandiva_core.sv — RV32IM, 5-stage in-order pipeline (IF ID EX MEM WB).
+// three_sipp_esr_core.sv — RV32IM, 5-stage in-order pipeline (IF ID EX MEM WB).
 //
 //   * Full forwarding (EX/MEM, MEM/WB -> EX), one-cycle load-use stall.
 //   * Branches/jumps resolve in EX with a single redirect + 2-stage flush.
-//   * Multi-cycle M-extension via gandiva_muldiv (front-end stalls on busy).
+//   * Multi-cycle M-extension via three_sipp_esr_muldiv (front-end stalls on busy).
 //   * Machine-mode traps: ECALL / EBREAK / illegal-instruction -> mtvec; MRET.
 //   * Combinational instruction + data memory ports (functional reference;
 //     the FPGA SoC wraps registered BRAM around these).
@@ -12,10 +12,10 @@
 // Authored from scratch for the OR5 family. No code shared with five_sipp_es/
 // five_sipp_af — this is the clean, independently-verified baseline.
 // ============================================================================
-`include "gandiva_pkg.sv"
+`include "three_sipp_esr_pkg.sv"
 
-module gandiva_core
-  import gandiva_pkg::*;
+module three_sipp_esr_core
+  import three_sipp_esr_pkg::*;
 #(
   parameter logic [XLEN-1:0] RESET_PC = 32'h0000_0000,
   // Dynamic branch prediction (gshare BHT + BTB). Default ON — verified
@@ -33,7 +33,7 @@ module gandiva_core
   // traps (ustatus/uie/utvec/uepc/ucause/utval/uscratch/uip + URET + medeleg
   // delegation to U). Default 0 => the M-mode-only core is byte-identical, so
   // official compliance (run.sh three_sipp_esr) is unchanged. See the SECURE overlay
-  // blocks in EX. Mirrors takshaka_core's verified M/U/N + PMP.
+  // blocks in EX. Mirrors three_sipp_esr_core's verified M/U/N + PMP.
   parameter bit              SECURE    = 1'b0
 )(
   input  logic              clk,
@@ -267,7 +267,7 @@ module gandiva_core
   wire [15:0] fetch_half = pc[1] ? imem_rdata[31:16] : imem_rdata[15:0];
   wire [31:0] c_instr32;
   wire        c_is_comp, c_illegal;
-  gandiva_rvc u_rvc (.instr16(fetch_half), .instr32(c_instr32),
+  three_sipp_esr_rvc u_rvc (.instr16(fetch_half), .instr32(c_instr32),
                      .is_compressed(c_is_comp), .decomp_illegal(c_illegal));
   wire        need_straddle = !c_is_comp && pc[1] && !straddle;
   wire [31:0] fetched_instr = straddle  ? {imem_rdata[15:0], strad_lo}
@@ -357,7 +357,7 @@ module gandiva_core
 
   // immediate generator (shared leaf cell)
   logic [XLEN-1:0] imm_i, imm_s, imm_b, imm_u, imm_j, id_imm;
-  gandiva_immgen u_imm (.instr(ifid_instr),
+  three_sipp_esr_immgen u_imm (.instr(ifid_instr),
     .imm_i(imm_i), .imm_s(imm_s), .imm_b(imm_b), .imm_u(imm_u), .imm_j(imm_j));
 
   wire [11:0] sys_imm12 = ifid_instr[31:20];
@@ -374,7 +374,7 @@ module gandiva_core
   wire            rf_we_dbg  = dbg_gpr_we | rf_we;
   wire [4:0]      rf_wa_dbg  = dbg_gpr_we ? dbg_ar_regno[4:0] : rf_wa;
   wire [XLEN-1:0] rf_wd_dbg  = dbg_gpr_we ? dbg_ar_wdata      : rf_wd;
-  gandiva_regfile u_rf (
+  three_sipp_esr_regfile u_rf (
     .clk(clk), .ra1(rf_ra1_eff), .ra2(rs2),
     .rd1(rf_rdata1), .rd2(rf_rdata2),
     .we(rf_we_dbg), .wa(rf_wa_dbg), .wd(rf_wd_dbg)
@@ -393,7 +393,7 @@ module gandiva_core
   logic      d_is_ecall, d_is_ebreak, d_is_mret, d_illegal;
   logic      d_uses_rs2;
 
-  gandiva_decode u_dec (
+  three_sipp_esr_decode u_dec (
     .instr(ifid_instr), .imm_i(imm_i), .imm_s(imm_s), .imm_b(imm_b),
     .imm_u(imm_u), .imm_j(imm_j),
     .alu_op(d_alu_op), .br_op(d_br_op), .md_op(d_md_op), .wb_sel(d_wb_sel),
@@ -405,7 +405,7 @@ module gandiva_core
     .illegal(d_illegal), .uses_rs2(d_uses_rs2), .id_imm(id_imm)
   );
 
-  // ---- RV32 'A' (atomics) inline decode (gandiva_decode left untouched, so
+  // ---- RV32 'A' (atomics) inline decode (three_sipp_esr_decode left untouched, so
   //      Three-SIPP-ESR/MIST-FE that share it are unaffected) --------------------------
   // AMO opcode 0101111, funct3=010 (word). funct5 = instr[31:27] selects the op;
   // LR needs rs2==0. The address is rs1 (no immediate). rd gets the old memory.
@@ -421,7 +421,7 @@ module gandiva_core
        (amo_f5==5'b01100) || (amo_f5==5'b01000) ||          // AND / OR
        (amo_f5==5'b10000) || (amo_f5==5'b10100) ||          // MIN / MAX
        (amo_f5==5'b11000) || (amo_f5==5'b11100));           // MINU / MAXU
-  // ---- RV32 'N' (user-level trap) URET, inline (gandiva_decode untouched) ----
+  // ---- RV32 'N' (user-level trap) URET, inline (three_sipp_esr_decode untouched) ----
   // URET = 0x00200073 (funct12=0x002, funct3=0). The shared decoder flags it
   // illegal (it only knows MRET); when SECURE the local N overlay in EX owns it,
   // so it must NOT be flagged illegal here. Non-SECURE => stays illegal.
@@ -533,18 +533,18 @@ module gandiva_core
   assign alu_a = idex_use_pc  ? idex_pc  : fwd_rs1;
   assign alu_b = idex_use_imm ? idex_imm : fwd_rs2;
 
-  gandiva_alu u_alu (.op(idex_alu_op), .a(alu_a), .b(alu_b), .y(alu_y));
+  three_sipp_esr_alu u_alu (.op(idex_alu_op), .a(alu_a), .b(alu_b), .y(alu_y));
 
   // Branch comparison (shared leaf cell), on the forwarded EX operands
   logic br_taken;
-  gandiva_branch u_br (.br_op(idex_br_op), .a(fwd_rs1), .b(fwd_rs2), .taken(br_taken));
+  three_sipp_esr_branch u_br (.br_op(idex_br_op), .a(fwd_rs1), .b(fwd_rs2), .taken(br_taken));
 
   // muldiv unit
   logic        md_done, md_busy;
   logic [XLEN-1:0] md_result;
   logic        md_inflight;     // a muldiv has been started for current EX instr
 
-  gandiva_muldiv u_md (
+  three_sipp_esr_muldiv u_md (
     .clk(clk), .rst(rst),
     .start(idex_valid && idex_is_md && !md_inflight && !md_busy),
     .op(idex_md_op), .a(fwd_rs1), .b(fwd_rs2),
@@ -563,10 +563,10 @@ module gandiva_core
 
   // CSR
   wire  [11:0]     csr_raddr  = idex_csr_addr;
-  wire  [XLEN-1:0] csr_file_rdata;         // read data from the shared gandiva_csr
+  wire  [XLEN-1:0] csr_file_rdata;         // read data from the shared three_sipp_esr_csr
   wire  [XLEN-1:0] trig_csr_rdata;         // read data from the local trigger unit
   logic [XLEN-1:0] csr_rdata;              // muxed: trigger CSRs override the file
-  // trigger CSRs are three_sipp_esr-local (kept OUT of the shared gandiva_csr so
+  // trigger CSRs are three_sipp_esr-local (kept OUT of the shared three_sipp_esr_csr so
   // mist_es/three_sipp_esr/mist_fe elaborate byte-identically): 0x7A0..0x7A2, 0x7A4.
   wire  [11:0]     csr_addr_q = dbg_mode ? dbg_ar_regno : csr_raddr;
   wire             is_trig_csr = (csr_addr_q==12'h7A0)||(csr_addr_q==12'h7A1)||
@@ -593,8 +593,8 @@ module gandiva_core
   // ==========================================================================
   // SECURE overlay (Block A): M/U privilege + PMP + N-user-trap state.
   // ==========================================================================
-  // SECURE-only. The shared gandiva_csr owns the priv/PMP architectural state
-  // (U_MODE/PMP_REGIONS options); two combinational gandiva_pmp checkers validate
+  // SECURE-only. The shared three_sipp_esr_csr owns the priv/PMP architectural state
+  // (U_MODE/PMP_REGIONS options); two combinational three_sipp_esr_pmp checkers validate
   // the fetch address (idex_pc) and the load/store address (alu_y) — both known
   // here in EX, exactly where every other synchronous trap resolves. Default
   // (SECURE=0) ties everything off: priv stays M, no PMP logic, byte-identical.
@@ -617,12 +617,12 @@ module gandiva_core
 
   generate if (SECURE) begin : g_pmp
     wire pmp_fetch_fault, pmp_data_fault;
-    gandiva_pmp #(.NPMP(NPMP)) u_pmp_if (   // instruction-fetch check (idex_pc)
+    three_sipp_esr_pmp #(.NPMP(NPMP)) u_pmp_if (   // instruction-fetch check (idex_pc)
       .cfg(pmpcfg_w[8*NPMP-1:0]), .addrreg(pmpaddr_w[32*NPMP-1:0]),
       .addr(idex_pc), .priv_m(fetch_m), .mmwp(mmwp_w),
       .do_r(1'b0), .do_w(1'b0), .do_x(1'b1), .fault(pmp_fetch_fault)
     );
-    gandiva_pmp #(.NPMP(NPMP)) u_pmp_ls (   // load/store check (post-address alu_y)
+    three_sipp_esr_pmp #(.NPMP(NPMP)) u_pmp_ls (   // load/store check (post-address alu_y)
       .cfg(pmpcfg_w[8*NPMP-1:0]), .addrreg(pmpaddr_w[32*NPMP-1:0]),
       .addr(alu_y), .priv_m(data_m), .mmwp(mmwp_w),
       .do_r(idex_mem_re), .do_w(idex_mem_we), .do_x(1'b0), .fault(pmp_data_fault)
@@ -638,7 +638,7 @@ module gandiva_core
   wire acc_fault = acc_fetch_fault | acc_load_fault | acc_store_fault;
 
   // ---- N-extension architectural state (SECURE-only) -----------------------
-  // The shared gandiva_csr models only M-mode; the N state + delegate-to-U
+  // The shared three_sipp_esr_csr models only M-mode; the N state + delegate-to-U
   // trap/return semantics live entirely here, layered over it. A delegated trap
   // keeps priv=U, so the shared CSR's M-mode trap machinery is simply suppressed
   // (deleg gates its trap_set). See Block B (write/trap/URET) near the CSR.
@@ -761,7 +761,7 @@ module gandiva_core
   wire m_trap_set = (ex_trap && !ex_freeze && !deleg_trap) || take_irq;
   wire ucsr_we    = csr_we_eff && is_ucsr;
 
-  gandiva_csr #(.MISA_VAL((32'b01<<30)|(1<<8)|(1<<12)|(1<<2)|(1<<1)|(1<<0)),  // RV32IMAC + Zbb (B)
+  three_sipp_esr_csr #(.MISA_VAL((32'b01<<30)|(1<<8)|(1<<12)|(1<<2)|(1<<1)|(1<<0)),  // RV32IMAC + Zbb (B)
                 .U_MODE(SECURE), .PMP_REGIONS(SECURE ? NPMP : 0)) u_csr (  // secure opt
     .clk(clk), .rst(rst),
     .csr_addr(csr_addr_eff), .csr_rdata(csr_file_rdata),
@@ -844,7 +844,7 @@ module gandiva_core
   wire trig_mem_re = idex_valid && idex_mem_re;
   wire trig_mem_we = idex_valid && idex_mem_we;
 
-  gandiva_trigger #(.NTRIG(NTRIG)) u_trig (
+  three_sipp_esr_trigger #(.NTRIG(NTRIG)) u_trig (
     .clk(clk), .rst(rst),
     .csr_addr(csr_addr_q),
     .csr_rdata(trig_csr_rdata),

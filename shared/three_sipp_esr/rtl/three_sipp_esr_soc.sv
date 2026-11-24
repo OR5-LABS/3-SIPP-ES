@@ -1,5 +1,5 @@
 // ============================================================================
-// gandiva_soc.sv — Minimal SoC wrapper for simulation/bring-up.
+// three_sipp_esr_soc.sv — Minimal SoC wrapper for simulation/bring-up.
 //
 // Address map:
 //   0x0000_0000 .. : IMEM  (program, word array, combinational read)
@@ -12,10 +12,10 @@
 // public `imem` array. Functional model: combinational memory; the FPGA
 // targets (see fpga/) wrap registered BRAM around the same core.
 // ============================================================================
-`include "gandiva_pkg.sv"
+`include "three_sipp_esr_pkg.sv"
 
-module gandiva_soc
-  import gandiva_pkg::*;
+module three_sipp_esr_soc
+  import three_sipp_esr_pkg::*;
 #(
   parameter int unsigned IMEM_WORDS = 8192,
   parameter int unsigned DRAM_WORDS = 8192,
@@ -58,7 +58,7 @@ module gandiva_soc
   // ---- UART (console) ------------------------------------------------------
   wire in_uart = (dmem_addr[31:16] == UART_BASE[31:16]);
   wire [7:0] uart_rdata;
-  gandiva_uart u_uart (
+  three_sipp_esr_uart u_uart (
     .clk(clk), .rst(rst),
     .addr(dmem_addr[3:0]),
     .wdata(dmem_wdata[7:0]),
@@ -80,7 +80,7 @@ module gandiva_soc
   logic        dm_mem_ready;
   wire core_rst = rst | ndmreset;
 
-  gandiva_core u_core (
+  three_sipp_esr_core u_core (
     .clk(clk), .rst(core_rst),
     .imem_addr(imem_addr), .imem_rdata(imem_rdata),
     .dmem_addr(dmem_addr), .dmem_re(dmem_re), .dmem_we(dmem_we),
@@ -95,7 +95,7 @@ module gandiva_soc
     .dbg_ar_rdata(dbg_ar_rdata), .dbg_ar_done(dbg_ar_done)
   );
 
-  kavacha_debug #(.IDCODE(32'h4741_4E44)) u_dbg (   // "GAND"
+  three_sipp_esr_debug #(.IDCODE(32'h4741_4E44)) u_dbg (   // "GAND"
     .clk(clk), .rst(rst),
     .tck(tck), .tms(tms), .tdi(tdi), .tdo(tdo),
     .dbg_haltreq(dbg_haltreq), .dbg_resumereq(dbg_resumereq),

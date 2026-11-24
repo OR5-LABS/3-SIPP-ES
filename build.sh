@@ -36,10 +36,10 @@ fi
 G=shared/three_sipp_esr/rtl
 R=rtl
 CELLS=(
-  "$G/gandiva_pkg.sv"
-  "$G/gandiva_alu.sv"
-  "$G/gandiva_muldiv.sv"
-  "$G/gandiva_immgen.sv"
+  "$G/three_sipp_esr_pkg.sv"
+  "$G/three_sipp_esr_alu.sv"
+  "$G/three_sipp_esr_muldiv.sv"
+  "$G/three_sipp_esr_immgen.sv"
 )
 CORE=( "$R/three_sipp_es_core.sv" "$R/three_sipp_es_soc.sv" )
 

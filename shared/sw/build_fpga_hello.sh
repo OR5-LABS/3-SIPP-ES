@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # build_fpga_hello.sh — assemble the FPGA bring-up demo into firmware.mem
-# ($readmemh, one 32-bit word per line) for kavacha_fpga / takshaka_fpga.
+# ($readmemh, one 32-bit word per line) for arty_a7_fpga / arty_a7_fpga.
 set -euo pipefail
 cd "$(dirname "$0")"
 TC="${RISCV_TC:-../../toolchains/riscv/xpack-riscv-none-elf-gcc-15.2.0-1/bin}"

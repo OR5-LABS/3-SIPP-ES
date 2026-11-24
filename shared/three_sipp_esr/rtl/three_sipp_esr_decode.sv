@@ -1,5 +1,5 @@
 // ============================================================================
-// gandiva_decode.sv — base RV32IM(C) instruction decoder (shared leaf cell).
+// three_sipp_esr_decode.sv — base RV32IM(C) instruction decoder (shared leaf cell).
 //
 // One combinational decode of the (already RVC-expanded) 32-bit instruction
 // into the family's control bundle + the selected immediate. This is the single
@@ -7,10 +7,10 @@
 // and Three-SIPP-ESR all instantiate it (MIST-FE/Pinaka wrap it with their extension
 // decode). Behaviour is byte-identical to the original inline decoders.
 // ============================================================================
-`include "gandiva_pkg.sv"
+`include "three_sipp_esr_pkg.sv"
 
-module gandiva_decode
-  import gandiva_pkg::*;
+module three_sipp_esr_decode
+  import three_sipp_esr_pkg::*;
 (
   input  logic [31:0]     instr,
   input  logic [XLEN-1:0] imm_i,

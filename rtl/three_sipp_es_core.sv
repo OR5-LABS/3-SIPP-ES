@@ -1,5 +1,5 @@
 // ============================================================================
-// three_sipp_es_core.sv — "3-SIPP-ES" (the ultimate weapon): the OR5 FLAGSHIP.
+// three_sipp_es_core.sv — "3-SIPP-ES": the OR5 FLAGSHIP.
 //
 // 3-SIPP-ES is the "does-everything" flagship of the OR5 RISC-V family. It
 // is a DISTINCT, from-scratch RV32IM core (it does NOT instantiate any other
@@ -20,7 +20,7 @@
 //   independent single-cycle ops keep retiring in the main pipe.
 //
 //   CONVERGED FLAGSHIP CAPABILITIES  (all custom-0, opcode 0x0B):
-//   (a) HAZARD SCOREBOARD  (garuda-class): a per-register busy scoreboard lets
+//   (a) HAZARD SCOREBOARD : a per-register busy scoreboard lets
 //       independent single-cycle ops complete while a multi-cycle op (BMAC or
 //       mul/div) is in flight; the long op writes back out of order. A younger
 //       op that reads/writes a busy register interlocks until it drains.
@@ -87,7 +87,7 @@ module three_sipp_es_core
   output logic              cap_fault_o,
   output logic [XLEN-1:0]   cap_fault_addr_o
 );
-  localparam logic [6:0] OP_BRAHMA = 7'b0001011;   // 0x0B (custom-0)
+  localparam logic [6:0] OP_CUSTOM0 = 7'b0001011;   // 0x0B (custom-0)
   // custom-0 funct3 selects
   localparam logic [2:0] F3_MAC0   = 3'd0;  // BDOT (f7=0) / BSAT (f7=1)
   localparam logic [2:0] F3_CAP    = 3'd1;  // BSETBND (f7=0) / BCHKB (f7=1)
@@ -166,7 +166,7 @@ module three_sipp_es_core
   logic [XLEN-1:0] alu_b_imm;
   logic      is_branch, is_jal, is_jalr, is_lui, is_auipc;
   logic      is_load, is_store, is_op, is_opimm, is_system, is_mext;
-  logic      is_brahma;
+  logic      is_custom0;
   logic      is_csr, is_ecall, is_ebreak, is_mret;
   br_op_e    br_op;
   logic      wr_rd;
@@ -179,7 +179,7 @@ module three_sipp_es_core
     is_branch   = 1'b0; is_jal = 1'b0; is_jalr = 1'b0;
     is_lui      = 1'b0; is_auipc = 1'b0;
     is_load     = 1'b0; is_store = 1'b0; is_op = 1'b0; is_opimm = 1'b0;
-    is_system   = 1'b0; is_mext = 1'b0; is_brahma = 1'b0;
+    is_system   = 1'b0; is_mext = 1'b0; is_custom0 = 1'b0;
     is_csr      = 1'b0; is_ecall = 1'b0; is_ebreak = 1'b0; is_mret = 1'b0;
     br_op       = BR_NONE;
     wr_rd       = 1'b0;
@@ -259,8 +259,8 @@ module three_sipp_es_core
           endcase
         end
       end
-      OP_BRAHMA: begin
-        is_brahma = 1'b1;
+      OP_CUSTOM0: begin
+        is_custom0 = 1'b1;
         // BCHKB (f3=1,f7=1) writes rd; BSETBND writes rd (old base); BDOT/BSAT/
         // BRED write rd; BMAC writes rd (multi-cycle). All write rd.
         wr_rd = 1'b1;
@@ -335,12 +335,12 @@ module three_sipp_es_core
   assign cap_fault_addr_o = cap_fault_addr;
 
   // custom-0 sub-decode
-  wire is_bdot    = is_brahma && (funct3 == F3_MAC0) && (funct7 == 7'd0);
-  wire is_bsat    = is_brahma && (funct3 == F3_MAC0) && (funct7 == 7'd1);
-  wire is_bsetbnd = is_brahma && (funct3 == F3_CAP)  && (funct7 == 7'd0);
-  wire is_bchkb   = is_brahma && (funct3 == F3_CAP)  && (funct7 == 7'd1);
-  wire is_bred    = is_brahma && (funct3 == F3_RED);
-  wire is_bmac    = is_brahma && (funct3 == F3_BMAC);
+  wire is_bdot    = is_custom0 && (funct3 == F3_MAC0) && (funct7 == 7'd0);
+  wire is_bsat    = is_custom0 && (funct3 == F3_MAC0) && (funct7 == 7'd1);
+  wire is_bsetbnd = is_custom0 && (funct3 == F3_CAP)  && (funct7 == 7'd0);
+  wire is_bchkb   = is_custom0 && (funct3 == F3_CAP)  && (funct7 == 7'd1);
+  wire is_bred    = is_custom0 && (funct3 == F3_RED);
+  wire is_bmac    = is_custom0 && (funct3 == F3_BMAC);
 
   // in-bounds test: base <= addr AND addr+size <= base+len, in 33-bit math.
   function automatic [2:0] mem_size(input [2:0] f3);

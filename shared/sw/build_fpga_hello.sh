@@ -3,9 +3,9 @@
 # ($readmemh, one 32-bit word per line) for arty_a7_fpga / arty_a7_fpga.
 set -euo pipefail
 cd "$(dirname "$0")"
-TC="${RISCV_TC:-../../toolchains/riscv/xpack-riscv-none-elf-gcc-15.2.0-1/bin}"
-GCC="${GCC:-$TC/riscv-none-elf-gcc}"
-OBJCOPY="${OBJCOPY:-$TC/riscv-none-elf-objcopy}"
+TC="${RISCV_TC:-}"; TP="${TC:+$TC/}"
+GCC="${GCC:-${TP}riscv-none-elf-gcc}"
+OBJCOPY="${OBJCOPY:-${TP}riscv-none-elf-objcopy}"
 OUT="${1:-firmware.mem}"
 
 "$GCC" -march=rv32imc -mabi=ilp32 -nostdlib -nostartfiles -fno-pic \

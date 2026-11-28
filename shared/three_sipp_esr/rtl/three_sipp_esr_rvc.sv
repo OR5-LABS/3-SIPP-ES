@@ -120,9 +120,8 @@ module three_sipp_esr_rvc (
                            instr16[2],  instr16[6],   4'b0000};
                 if (nzimm16 == 10'h0) begin instr32 = 32'h0; decomp_illegal = 1'b1; end
                 else instr32 = {{2{nzimm16[9]}}, nzimm16, 5'd2, 3'b000, 5'd2, 7'b001_0011};
-              end else if (rd_full == 5'd0) begin
-                instr32 = 32'h0; decomp_illegal = 1'b1;
               end else begin
+                // rd == x0 with nzimm != 0 is a HINT and executes as lui x0, imm
                 lui_nzimm = {instr16[12], instr16[6:2]};
                 if (lui_nzimm == 6'h0) begin instr32 = 32'h0; decomp_illegal = 1'b1; end
                 else instr32 = {{14{lui_nzimm[5]}}, lui_nzimm, rd_full, 7'b011_0111};
@@ -199,7 +198,7 @@ module three_sipp_esr_rvc (
           case (funct3)
             3'b000: begin
               shamt6 = {instr16[12], instr16[6:2]};
-              if (shamt6[5] || (shamt6 == 6'h0)) begin
+              if (shamt6[5]) begin  // shamt == 0 is a HINT (executes as slli rd, rd, 0)
                 instr32 = 32'h0; decomp_illegal = 1'b1;
               end else instr32 = {7'b000_0000, shamt6[4:0], rd_full, 3'b001, rd_full, 7'b001_0011};
             end

@@ -59,7 +59,10 @@ coremark/
 dhrystone/
 embench/
 bench/
-arch-test/
+arch-test/build/
+arch-test/riscv-arch-test
+arch-test/riscv-test-suite
+arch-test/riscv-test-env
 compliance/
 isa/
 run_arch_test.sh

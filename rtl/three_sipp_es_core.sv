@@ -28,7 +28,7 @@
 //       {cap_base, cap_len, cap_valid} bounds EVERY data access; an out-of-bounds
 //       load/store is suppressed and a precise capability fault is raised
 //       (redirect to a trap vector, sticky fault-addr latch).
-//   (c) FUSED / SATURATING MAC  (three_sipp_em/naada-class): BDOT = signed int8x4
+//   (c) FUSED / SATURATING MAC  (three_sipp_em-class): BDOT = signed int8x4
 //       fused dot-product; BSAT = signed saturating fixed-point add (clamps to
 //       [INT32_MIN, INT32_MAX] instead of wrapping).
 //   (d) SIMT-STYLE LANE REDUCE  (mist_ep2-class): BRED reduces the four signed

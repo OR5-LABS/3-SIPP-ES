@@ -49,7 +49,7 @@ module three_sipp_esr_csr
   // A programmable counter counts when its mhpmeventN selector matches an event
   // that is occurring this cycle. ev_cycle is implicitly always high (free-run).
   // Plain inputs (tie 0 if unused) — cores that share this leaf cell but don't
-  // drive HPM events (mist_es/three_sipp_esr/mist_fe/chakra/mist_ep1) leave them unconnected,
+  // drive HPM events (mist_es/three_sipp_esr/mist_fe/mist_ep1) leave them unconnected,
   // exactly like irq_* below. (No SV default-port value: sv2v emits those as regs,
   // which yosys rejects as "input port declared as register" and blocks synthesis.)
   input  logic              ev_branch,     // a branch retired

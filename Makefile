@@ -5,7 +5,7 @@
 SHELL := /usr/bin/env bash
 PYTHON ?= python3
 
-.PHONY: all sim edge isa arch test bench clean help
+.PHONY: formal cocotb rand-cosim coverage all sim edge isa arch test bench clean help
 
 all: sim
 
@@ -43,3 +43,16 @@ help:
 	@echo "  make test       - Run regression test runner against tests/expected.txt"
 	@echo "  make bench      - Run CoreMark and Dhrystone 2.1 benchmarks"
 	@echo "  make clean      - Remove build and simulation artifacts"
+
+formal:
+	chmod +x formal/run_formal.sh && ./formal/run_formal.sh
+
+cocotb:
+	mkdir -p sim
+	$(MAKE) -C dv/cocotb VLT_VERSION=5.049
+
+rand-cosim:
+	python3 dv/riscv_dv/gen_and_cosim.py --seeds 5
+
+coverage:
+	./tests/run_coverage.sh

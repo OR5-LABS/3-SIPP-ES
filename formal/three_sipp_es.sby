@@ -1,0 +1,17 @@
+[options]
+mode bmc
+depth 25
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv -DRISCV_FORMAL -Ishared/three_sipp_esr/rtl -Irtl shared/three_sipp_esr/rtl/three_sipp_esr_pkg.sv
+read -formal -sv -DRISCV_FORMAL -Ishared/three_sipp_esr/rtl -Irtl rtl/three_sipp_es_core.sv
+read -formal -sv -DRISCV_FORMAL -Ishared/three_sipp_esr/rtl -Irtl formal/three_sipp_es_formal.sv
+prep -top three_sipp_es_formal
+
+[files]
+shared/three_sipp_esr/rtl/three_sipp_esr_pkg.sv
+rtl/three_sipp_es_core.sv
+formal/three_sipp_es_formal.sv

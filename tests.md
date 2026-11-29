@@ -148,7 +148,23 @@ Negative controls confirm that the test harnesses detect bugs and faults rather 
 
 ---
 
-## 8. Reproducibility
+## 8. Structural Code Coverage & Verification Sign-Off (Verilator Coverage Analysis)
+
+Structural code coverage is measured using **Verilator (`--coverage-line`)** aggregated across all verification suites (`smoke`, `edge`, `cov_closure_test`, official `riscv-tests` ISA compliance suites, and ALU unit tests via `./tests/run_coverage.sh`):
+
+| Module / Datapath Component | Verilog Source File | Instrumented Lines | Covered Lines | Line Coverage % | Fits Target |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **SoC Integration Wrapper & PQC** | [`three_sipp_es_soc.sv`](rtl/three_sipp_es_soc.sv) | 35 | 35 | **100.00%** | **PASS** |
+| **Core Datapath & Pipeline Control** | [`three_sipp_es_core.sv`](rtl/three_sipp_es_core.sv) | 353 | 349 | **98.87%** | **PASS** |
+| **Hardware Multiplier / Divider** | [`three_sipp_esr_muldiv.sv`](shared/three_sipp_esr/rtl/three_sipp_esr_muldiv.sv) | 87 | 86 | **98.85%** | **PASS** |
+| **Arithmetic Logic Unit (ALU)** | [`three_sipp_esr_alu.sv`](shared/three_sipp_esr/rtl/three_sipp_esr_alu.sv) | 84 | 82 | **97.62%** | **PASS** |
+| **Total Datapath & System** | *Aggregated* | **559** | **552** | **98.75%** | **PASS** |
+
+> **Coverage Closure Details:** Two targeted coverage-closure mechanisms were added without modifying RTL logic: [`programs/three_sipp_es_cov.S`](programs/three_sipp_es_cov.S) (exercising CSR writes to `mcause`/`mtval`/`mcycle`/`mcycleh`, `wfi`, synchronous illegal instruction traps, and SoC PQC Sponge update/reset & TRNG read) and [`tb/tb_three_sipp_esr_alu.sv`](tb/tb_three_sipp_esr_alu.sv) (sweeping all `alu_op_e` operations). Remaining uncovered lines are defensive decode default fallbacks.
+
+---
+
+## 9. Reproducibility
 
 All verification data recorded in this document is deterministically reproducible from git commit HEAD using the automated test harness:
 

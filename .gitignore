@@ -2,6 +2,7 @@
 sim/
 build/
 obj_dir/
+*.dat
 *.vvp
 *.vcd
 *.fst

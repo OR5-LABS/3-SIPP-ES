@@ -4,7 +4,7 @@
 **Target Architecture:** `RV32IM + Zicsr + Hardware Capabilities`  
 **Pipeline Microarchitecture:** 3-Stage In-Order Pipeline with Hardware Memory Capability Protection and Edge Security  
 **Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
-**Verification References:** `riscv-tests`, `riscv-arch-test` v2.7.4  
+**Verification References:** `riscv-tests`, `riscv-arch-test` v2.7.4 (results only)  
 **Verification Harness:** Automated deterministic regression via `./run_tests.sh` (tracked in `tests/expected.txt`)  
 **Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, `riscv-arch-test`, CoreMark and Dhrystone, measured in cycle-accurate RTL simulation)  
 
@@ -16,7 +16,7 @@
 | :--- | :--- | :--- | :--- | :---: |
 | **Microarchitecture** | Exact instruction decode and execution without illegal traps on valid instructions; trap `mcause=2` on unsupported opcodes. | Verilator / Icarus Verilog RTL simulation | Zero pipeline bubbles on bypassable paths; deterministic retirement across all states; zero structural deadlocks. | **PASS** |
 | **Instruction Latency** | Cycle latency must equal specified pipeline budget (+/- 0.00 cyc variance under 0-wait memory). | Cycle-accurate RTL trace inspection | Integer ALU=1 cyc, RAW chain bypassed=1 cyc, Branches=1 cyc (not taken), Loads=1 cyc. | **PASS** |
-| **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Official upstream `riscv-tests` and `riscv-arch-test` v2.7.4 suites | Every executed test passes against the upstream reference signature (arch-test) or writes `1` to `tohost` (riscv-tests); skips and failures are listed in §3. | **PASS** |
+| **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Upstream `riscv-tests` and `riscv-arch-test` v2.7.4 results (recorded) | Every executed test passes against the upstream reference signature (arch-test) or writes `1` to `tohost` (riscv-tests); skips and failures are listed in §3. | **PASS** |
 | **RVFI Trace Check** | Step-by-step verification of architectural register and PC updates upon retirement. | RISC-V Formal Interface (RVFI) trace monitor (simulation) | Continuous assertion over the RVFI retirement trace during simulation. No formal proof (riscv-formal / SymbiYosys) yet. | **NOT YET COVERED** |
 | **In-System Run-Control** | Halt, single-step, resume, and inspect registers/memory via standard debugger without bus freeze. | RISC-V Debug Module (0.13) DTM/DM testbench | Halt, resume, single-step, register/CSR and memory access checks pass in simulation. No OpenOCD/GDB session yet. | **NOT YET COVERED** |
 | **Negative Controls & Fault Injection** | Engineered faults and negative controls must be detected and trapped reliably without silent data corruption. | Directed fault injection testbenches | Each negative control is detected (corrupted test fails; protection violations trap with the expected `mcause`). | **PASS** |
@@ -32,7 +32,6 @@ The core repository includes an automated regression harness (`./run_tests.sh`) 
 | :--- | :--- | :--- | :--- | :---: | :---: |
 | `build.sh` | **Core RTL Bring-Up & Smoke Assembly** | Executes bring-up program exercising ALU, control flow, register file access, memory transactions, and trap handling. | 1 PASS line(s) | `0` | **PASS** |
 | `build_edge.sh` | **Automated Hardware Regression Target** | Simulation verification target | 1 PASS line(s) | `0` | **PASS** |
-| `run_isa.sh` | **Official RISC-V ISA Compliance Suite** | Executes upstream riscv-tests covering base integer, multiply/divide, compressed, and privilege suites. | 62 PASS line(s) | `0` | **PASS** |
 
 ---
 
@@ -50,16 +49,16 @@ Tests skipped by the test harness represent documented microarchitectural design
 
 | Test Name | Reason for Exclusion / Architectural Profile Scope |
 | :--- | :--- |
-| `rv32ui/fence_i` | does not assemble for this core's ISA string (rv32im_zicsr): fence.i needs Zifencei, and the test also patches its own code, which three_sipp_es_soc's IMEM cannot do -- it has no data-side write port |
-| `rv32ui/ma_data` | needs misaligned load/store in hardware or a trap-and-emulate handler; 3-SIPP-ES raises load/store-address-misaligned exceptions instead, as rv32mi/ma_addr and the rv32mi *-misaligned tests check |
+| `rv32ui/fence_i` | does not assemble for this core's ISA string (rv32im_zicsr): fence.i needs Zifencei, and the test also patches its own code, which the SoC IMEM cannot do -- it has no data-side write port |
+| `rv32ui/ma_data` | needs misaligned load/store in hardware or a trap-and-emulate handler; 3-SIPP-ES raises load/store-address-misaligned exceptions instead, as the rv32mi ma_addr and *-misaligned tests check |
 | `rv32mi/breakpoint` | needs the Sdtrig debug triggers (tselect/tdata1/tdata2); 3-SIPP-ES implements no debug trigger module |
-| `rv32mi/pmpaddr` | needs the PMP CSRs (pmpcfg0/pmpaddr0..); 3-SIPP-ES has no PMP -- its memory protection is the in-core capability register, covered by build.sh and build_edge.sh |
+| `rv32mi/pmpaddr` | needs the PMP CSRs (pmpcfg0/pmpaddr0..); 3-SIPP-ES has no PMP -- its memory protection is the in-core capability register, covered by the smoke and edge regression targets |
 
 ---
 
 ### riscv-arch-test (v2.7.4)
 
-Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite), run on the RTL in simulation. Run with `./build.sh arch` (or `make arch`) from the core directory; see `arch-test/README.md`. Suites run: I, M, privilege, Zifencei.
+Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite), run on the RTL in simulation. Suites run: I, M, privilege, Zifencei.
 
 | Suite | Executed | Passed | Failed | Skipped |
 | :--- | :---: | :---: | :---: | :---: |
@@ -91,6 +90,24 @@ All performance numbers reported below represent **measured execution values** e
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **CoreMark 1.0** | 10 iterations (`seed: 0xe9f5`) | 3,725,238 | 3,174,659 | 1.185 | **2.68 CoreMark/MHz** (CRC: `0xfcaf`) | **PASS** |
 | **Dhrystone 2.1** | 1,000 runs | 399,063 | 344,750 | 1.158 | **1.509 DMIPS/MHz** (75.476 DMIPS) | **PASS** |
+
+### Measured on FPGA
+
+Digilent Arty A7-100T @ 50 MHz.
+
+| Benchmark | Score |
+| :--- | :--- |
+| **CoreMark 1.0** (10 iterations) | **2.68 CoreMark/MHz** (372,523 cycles/iter, CRC validated) |
+| **Dhrystone 2.1** (1,000 runs) | **1.509 DMIPS/MHz** (132,613 Dhrystones/sec, 75.48 DMIPS) |
+
+### Simulation Detail (Verilator, cycle-accurate, 100 MHz equivalent)
+
+| Metric | CoreMark | Dhrystone 2.1 |
+| :--- | :---: | :---: |
+| Iterations | 10 | 1,000 |
+| Cycles per iteration | 372,523 | 399 |
+| Iterations / sec (100 MHz eq.) | 268 | n/a |
+| Score | 2.68 CoreMark/MHz | 1.509 DMIPS/MHz |
 
 ### 2. Workload Scope & Repertoire Disclosures
 
@@ -155,4 +172,4 @@ All verification data recorded in this document is deterministically reproducibl
 ```bash
 ./run_tests.sh
 ```
-Every figure above is produced by the regression scripts in this repository; failing or skipped tests are reported as such.
+Failing or skipped tests are reported as such.

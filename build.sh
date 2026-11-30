@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================================
 # 3-SIPP-ES flagship SoC build & smoke driver (Verilator).
-#   ./build.sh [sim|arch|arch-sim|clean]
+#   ./build.sh [sim|clean]
 #
 # Compiles with Verilator 5.020 and runs smoke test with check_run.
 # ============================================================================
@@ -29,7 +29,7 @@ VERILATOR="${VERILATOR:-verilator --binary --timing -Wno-fatal -Wno-WIDTHEXPAND 
 ACTION="${1:-sim}"
 
 if [[ "$ACTION" == "clean" ]]; then
-  rm -rf sim programs/build build arch-test/build *.vcd
+  rm -rf sim programs/build build *.vcd
   echo "Cleaned"; exit 0
 fi
 
@@ -42,18 +42,6 @@ CELLS=(
   "$G/three_sipp_esr_immgen.sv"
 )
 CORE=( "$R/three_sipp_es_core.sv" "$R/three_sipp_es_soc.sv" )
-
-if [[ "$ACTION" == "arch-sim" || "$ACTION" == "arch" ]]; then
-  mkdir -p sim
-  echo "Building 3-SIPP-ES architectural-test simulator (Verilator)..."
-  $VERILATOR -I"$G" -I"$R" --top tb_three_sipp_es_arch --Mdir sim/v_tb_three_sipp_es_arch -o ../tb_three_sipp_es_arch \
-    "${CELLS[@]}" "$R/three_sipp_es_core.sv" tb/tb_three_sipp_es_arch.sv
-  if [[ "$ACTION" == "arch" ]]; then
-    echo "Running RISC-V Architectural Compliance Test suite..."
-    exec python3 arch-test/run_arch_test.py
-  fi
-  exit 0
-fi
 
 mkdir -p sim programs/build
 

@@ -12,7 +12,7 @@
 
 </div>
 
-A fast, lightweight **RV32IM** 3-stage in-order processor core written in SystemVerilog. Built around a high-IPC 3-stage pipeline with non-blocking out-of-order writeback for multi-cycle arithmetic, 3-SIPP-ES integrates hardware memory capability bounds checking and machine-mode privilege controls.
+A compact **RV32IM** core written in SystemVerilog. Built around a high-IPC 3-stage pipeline with non-blocking out-of-order writeback for multi-cycle arithmetic, 3-SIPP-ES integrates hardware memory capability bounds checking and machine-mode privilege controls.
 
 ---
 
@@ -59,7 +59,7 @@ Measured on FPGA **Arty A7-100T**.
 | **CoreMark 1.0** (10 iterations) | **2.68 CoreMark/MHz** (372,523 cycles/iter, CRC Validated) |
 | **Dhrystone 2.1** (1,000 runs) | **1.509 DMIPS/MHz** (132,613 Dhrystones/sec, 75.48 DMIPS) |
 
-Detailed results, compiler flags, and methodology: **[benchmarks.md](benchmarks.md)**
+Detailed results: **[tests.md](tests.md)**
 
 ---
 
@@ -68,7 +68,6 @@ Detailed results, compiler flags, and methodology: **[benchmarks.md](benchmarks.
 | Tool | Version | Purpose |
 | :--- | :--- | :--- |
 | **Verilator** | 5.018 or later | Cycle-accurate RTL simulation |
-| **Icarus Verilog** | 12.0 or later | Core simulation (`iverilog` / `vvp`) |
 | **Python** | 3.10 or later | Test-program builders and co-simulation |
 | **RISC-V GCC** | 13.0 or later (`riscv-none-elf-*` or `riscv64-unknown-elf-*`) | Compiling firmware and test programs |
 | **Vivado** | 2023.2 *(optional)* | FPGA synthesis and implementation for Digilent Arty A7-100T (xc7a100tcsg324-1) |
@@ -115,13 +114,12 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 ├── build_edge.sh               capability edge test runner
 ├── run_tests.sh                regression runner (checks against tests/expected.txt)
 ├── tests.md                    comprehensive verification & test report
-├── benchmarks.md               detailed performance benchmarks (CoreMark, Dhrystone)
 ├── rtl/
 │   ├── three_sipp_es_core.sv   3-stage pipeline, capability logic, CSRs
 │   └── three_sipp_es_soc.sv    minimal SoC wrapper (IMEM, DRAM, tohost)
 ├── shared/
 │   └── three_sipp_esr/rtl/     shared leaf cells (ALU, MulDiv, ImmGen, Pkg)
-├── tb/                         testbenches (tb_three_sipp_es, tb_three_sipp_es_isa)
+├── tb/                         testbenches (tb_three_sipp_es)
 ├── programs/                   assembly smoke test builders
 ├── tests/                      verdict checking helpers & expected.txt regression golden
 └── docs/                       design notes & architectural specifications

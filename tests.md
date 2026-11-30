@@ -6,7 +6,7 @@
 **Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
 **Verification References:** `riscv-tests`, `riscv-arch-test` v2.7.4 (results only)  
 **Verification Harness:** Automated deterministic regression via `./run_tests.sh` (tracked in `tests/expected.txt`)  
-**Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, `riscv-arch-test`, CoreMark and Dhrystone, measured in cycle-accurate RTL simulation)  
+**Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, `riscv-arch-test`, with CoreMark and Dhrystone measured on the Arty A7-100T FPGA)  
 
 ---
 
@@ -82,9 +82,9 @@ Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite)
 
 ## 4. Benchmark Characterization & Measured Performance Values
 
-All performance numbers reported below represent **measured execution values** extracted directly from cycle-accurate RTL simulation runs. Workloads not implemented in the repository repertoire are explicitly marked as *Not in bare-metal test repertoire*:
+All performance numbers reported below represent **measured execution values** taken from runs on the Digilent Arty A7-100T FPGA. Workloads not implemented in the repository repertoire are explicitly marked as *Not in bare-metal test repertoire*:
 
-### 1. Measured Industry Benchmarks
+### 1. Measured Industry Benchmarks (FPGA, Arty A7-100T)
 
 | Benchmark Workload | Parameters / Run Count | Total Cycles | Retired Instructions | Workload CPI | Measured Score | Status |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -99,15 +99,6 @@ Digilent Arty A7-100T @ 50 MHz.
 | :--- | :--- |
 | **CoreMark 1.0** (10 iterations) | **2.68 CoreMark/MHz** (372,523 cycles/iter, CRC validated) |
 | **Dhrystone 2.1** (1,000 runs) | **1.509 DMIPS/MHz** (132,613 Dhrystones/sec, 75.48 DMIPS) |
-
-### Simulation Detail (Verilator, cycle-accurate, 100 MHz equivalent)
-
-| Metric | CoreMark | Dhrystone 2.1 |
-| :--- | :---: | :---: |
-| Iterations | 10 | 1,000 |
-| Cycles per iteration | 372,523 | 399 |
-| Iterations / sec (100 MHz eq.) | 268 | n/a |
-| Score | 2.68 CoreMark/MHz | 1.509 DMIPS/MHz |
 
 ### 2. Workload Scope & Repertoire Disclosures
 

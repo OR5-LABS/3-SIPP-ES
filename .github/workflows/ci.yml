@@ -27,12 +27,6 @@ jobs:
           echo "RISCV_TC=$HOME/rvtc" >> "$GITHUB_ENV"
           echo "$HOME/rvtc" >> "$GITHUB_PATH"
 
-      # run_isa.sh is also one of the scripts run_tests.sh checks against the
-      # baseline; running it first gives per-test PASS/FAIL/SKIP names in the
-      # log before the baseline comparison.
-      - name: Official riscv-tests ISA suites (rv32ui / rv32um / rv32mi)
-        run: bash run_isa.sh
-
       - name: Run tests
         run: bash run_tests.sh
 

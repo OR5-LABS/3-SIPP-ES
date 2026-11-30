@@ -95,7 +95,7 @@ module three_sipp_esr_soc
     .dbg_ar_rdata(dbg_ar_rdata), .dbg_ar_done(dbg_ar_done)
   );
 
-  three_sipp_esr_debug #(.IDCODE(32'h4741_4E44)) u_dbg (   // "GAND"
+  three_sipp_esr_debug #(.IDCODE(32'h5349_5031)) u_dbg (   // "SIP1"
     .clk(clk), .rst(rst),
     .tck(tck), .tms(tms), .tdi(tdi), .tdo(tdo),
     .dbg_haltreq(dbg_haltreq), .dbg_resumereq(dbg_resumereq),

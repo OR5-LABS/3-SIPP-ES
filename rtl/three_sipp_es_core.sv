@@ -103,6 +103,27 @@ module three_sipp_es_core
 
   assign imem_addr = pc;
 
+  // ---- fetch prediction (FETCH_PREDICT=0 to disable) -------------------------
+  // JAL: target is known from the instruction, so follow it from fetch.
+  // Returns (jalr x0, 0(x1|x5)): predicted from a 4-entry stack, checked in DE.
+  // The stack updates only for instructions that enter DE, and DE redirects drop
+  // the fetched one, so wrong-path instructions never touch it.
+  localparam bit FETCH_PREDICT = 1'b1;
+  logic [XLEN-1:0] ras [0:3];
+  logic [1:0]      ras_sp;                       // next free slot (wraps)
+  logic            de_pred;                      // DE instr already redirected fetch
+  logic [XLEN-1:0] de_pred_target;
+  wire             f_jal  = imem_rdata[6:0] == 7'b1101111;
+  wire             f_call = (f_jal || imem_rdata[6:0] == 7'b1100111) &&
+                            (imem_rdata[11:7] == 5'd1 || imem_rdata[11:7] == 5'd5);
+  wire             f_ret  = imem_rdata[6:0] == 7'b1100111 && imem_rdata[14:12] == 3'b000 &&
+                            imem_rdata[11:7] == 5'd0 && imem_rdata[31:20] == 12'd0 &&
+                            (imem_rdata[19:15] == 5'd1 || imem_rdata[19:15] == 5'd5);
+  wire [XLEN-1:0]  f_jal_target = pc + {{12{imem_rdata[31]}}, imem_rdata[19:12],
+                                        imem_rdata[20], imem_rdata[30:21], 1'b0};
+  wire             f_pred = FETCH_PREDICT && (f_jal || f_ret);
+  wire [XLEN-1:0]  f_pred_target = f_jal ? f_jal_target : ras[ras_sp - 2'd1];
+
   // ==========================================================================
   // WB-stage carries (produced by DE, consumed one cycle later).
   // ==========================================================================
@@ -599,8 +620,10 @@ module three_sipp_es_core
 
   // control redirect: taken branch / jump / MRET, OR a capability fault trap,
   // OR a machine-mode trap entry.
+  // no redirect if fetch already went to the right place
+  wire pred_ok = de_pred && (is_jal || (is_jalr && jalr_target == de_pred_target));
   wire ctrl_redirect = de_valid && !de_stall && !exc_any &&
-        (br_or_jump || is_mret);
+        ((br_or_jump && !pred_ok) || is_mret);
   wire [XLEN-1:0] ctrl_target = is_mret ? mepc_r : bj_target;
 
   wire fault_redirect = de_valid && !de_stall && cap_violation;
@@ -646,6 +669,8 @@ module three_sipp_es_core
       de_valid    <= 1'b0;
       de_pc       <= RESET_PC;
       de_instr    <= 32'h0000_0013;   // NOP
+      de_pred     <= 1'b0;
+      ras_sp      <= 2'd0;
       wb_valid    <= 1'b0;
       wb_rd_we    <= 1'b0;
       lo_inflight <= 1'b0;
@@ -758,11 +783,16 @@ module three_sipp_es_core
           de_valid <= 1'b0;
           de_pc    <= de_target;
           de_instr <= 32'h0000_0013;
+          de_pred  <= 1'b0;
         end else begin
           de_valid <= 1'b1;
           de_pc    <= pc;
           de_instr <= imem_rdata;
-          pc       <= pc + 32'd4;
+          pc       <= f_pred ? f_pred_target : pc + 32'd4;
+          de_pred        <= f_pred;
+          de_pred_target <= f_pred_target;
+          if (f_call)     begin ras[ras_sp] <= pc + 32'd4; ras_sp <= ras_sp + 2'd1; end
+          else if (f_ret) ras_sp <= ras_sp - 2'd1;
         end
       end
       // else: de_stall -> hold front end (pc, de_pc, de_instr, de_valid)

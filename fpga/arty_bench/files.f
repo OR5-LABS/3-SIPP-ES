@@ -1,0 +1,11 @@
+shared/three_sipp_esr/rtl/three_sipp_esr_pkg.sv
+rtl/three_sipp_es_core.sv
+shared/three_sipp_esr/rtl/three_sipp_esr_alu.sv
+shared/three_sipp_esr/rtl/three_sipp_esr_branch.sv
+shared/three_sipp_esr/rtl/three_sipp_esr_csr.sv
+shared/three_sipp_esr/rtl/three_sipp_esr_decode.sv
+shared/three_sipp_esr/rtl/three_sipp_esr_immgen.sv
+shared/three_sipp_esr/rtl/three_sipp_esr_muldiv.sv
+shared/three_sipp_esr/rtl/three_sipp_esr_pmp.sv
+shared/three_sipp_esr/rtl/three_sipp_esr_regfile.sv
+shared/three_sipp_esr/rtl/three_sipp_esr_rvc.sv

@@ -38,9 +38,11 @@ module three_sipp_fetch
   output logic [XLEN-1:0]   x_pc,
   output logic [XLEN-1:0]   x_instr,    // expanded to 32 bits; illegal 16-bit code -> 0
   output logic              x_comp,
+  output logic              x_csr_ok,   // bits [31:20] name a CSR this core has
   output logic              x_ptaken,
   output logic [XLEN-1:0]   x_ptarget,
   // predictor training (instruction in execute, committing)
+  input  logic              ras_go,     // a jump leaves execute (return stack, at once)
   input  logic              upd_en,     // it is a branch or a jump
   input  logic              upd_cond,   // conditional branch
   input  logic              upd_taken,
@@ -50,7 +52,8 @@ module three_sipp_fetch
   input  logic [XLEN-1:0]   upd_seq     // address after it (return address of a call)
 );
   localparam logic [1:0] BT_BRANCH = 2'd0, BT_JUMP = 2'd1, BT_RET = 2'd2;
-  localparam int unsigned TAGW = XLEN - BTB_BITS - 1;
+  localparam int unsigned SETB = BTB_BITS - 1;            // two ways of 2^SETB entries
+  localparam int unsigned TAGW = XLEN - SETB - 1;
 
   logic [XLEN-1:0] pc;          // instruction whose first word is on imem_rdata
   logic [XLEN-1:2] faddr;       // word address that produced imem_rdata
@@ -60,10 +63,13 @@ module three_sipp_fetch
 
   // ---- prediction, from registers only ---------------------------------------
   (* ram_style = "distributed" *) logic [1:0]      bht     [0:(1<<BHT_BITS)-1];
-  (* ram_style = "distributed" *) logic [TAGW-1:0] btb_tag [0:(1<<BTB_BITS)-1];
-  (* ram_style = "distributed" *) logic [XLEN-1:1] btb_tgt [0:(1<<BTB_BITS)-1];
-  (* ram_style = "distributed" *) logic [1:0]      btb_typ [0:(1<<BTB_BITS)-1];
-  logic [(1<<BTB_BITS)-1:0] btb_valid;
+  // entry: {tag, target, type}
+  localparam int unsigned ENTW = TAGW + (XLEN-1) + 2;
+  (* ram_style = "distributed" *) logic [ENTW-1:0] btb0 [0:(1<<SETB)-1];
+  (* ram_style = "distributed" *) logic [ENTW-1:0] btb1 [0:(1<<SETB)-1];
+  logic [(1<<SETB)-1:0]     valid0, valid1;
+  logic [(1<<SETB)-1:0]     victim;          // way to replace next (not the last one used)
+  logic                     x_hit, x_way;
   logic [BHT_BITS-1:0]      ghist, x_ghist;
   logic [1:0]               x_ctr;
   logic [XLEN-1:1]          ras [0:7];
@@ -72,24 +78,35 @@ module three_sipp_fetch
   logic [3:0]               ras_cnt;
   wire                      ras_ok = (ras_cnt != 4'd0);
 
-  // Indexed by the word address, with the halfword bit folded into the top index bit, so
-  // that code made of 4-byte instructions uses every entry; the tag keeps that bit.
-  function automatic logic [BTB_BITS-1:0] btb_ix(input logic [XLEN-1:0] a);
-    btb_ix = a[BTB_BITS+1:2] ^ {a[1], {(BTB_BITS-1){1'b0}}};
+  // Indexed by the word address, so that code made of 4-byte instructions uses every
+  // entry, with the halfword bit folded into the top index bit; the tag keeps that bit.
+  // Two ways, so that two routines a multiple of the table size apart do not keep
+  // evicting each other.
+  function automatic logic [SETB-1:0] btb_ix(input logic [XLEN-1:0] a);
+    btb_ix = a[SETB+1:2] ^ {a[1], {(SETB-1){1'b0}}};
   endfunction
   function automatic logic [BHT_BITS-1:0] bht_ix(input logic [XLEN-1:0] a);
     bht_ix = a[BHT_BITS+1:2] ^ {a[1], {(BHT_BITS-1){1'b0}}};
   endfunction
   function automatic logic [TAGW-1:0] tag_of(input logic [XLEN-1:0] a);
-    tag_of = {a[XLEN-1:BTB_BITS+2], a[1]};
+    tag_of = {a[XLEN-1:SETB+2], a[1]};
   endfunction
 
   wire [1:0]      ctr_rd = bht[bht_ix(pc) ^ ghist];
-  wire [1:0]      typ_rd = btb_typ[btb_ix(pc)];
-  wire            hit    = BPRED && btb_valid[btb_ix(pc)] && (btb_tag[btb_ix(pc)] == tag_of(pc));
-  wire            ptaken = hit && ((typ_rd == BT_JUMP) || (typ_rd == BT_RET && ras_ok) ||
-                                   (typ_rd == BT_BRANCH && ctr_rd[1]));
-  wire [XLEN-1:0] ptgt   = {(typ_rd == BT_RET) ? ras_top : btb_tgt[btb_ix(pc)], 1'b0};
+  wire [ENTW-1:0] e0     = btb0[btb_ix(pc)];
+  wire [ENTW-1:0] e1     = btb1[btb_ix(pc)];
+  wire            hit0   = valid0[btb_ix(pc)] && (e0[ENTW-1 -: TAGW] == tag_of(pc));
+  wire            hit1   = valid1[btb_ix(pc)] && (e1[ENTW-1 -: TAGW] == tag_of(pc));
+  wire            hit    = BPRED && (hit0 || hit1);
+  function automatic logic taken(input logic [1:0] typ, input logic ras_avail, input logic dir);
+    taken = (typ == BT_JUMP) || (typ == BT_RET && ras_avail) || (typ == BT_BRANCH && dir);
+  endfunction
+  // both ways are evaluated side by side and selected last
+  wire            ptaken = BPRED && ((hit0 && taken(e0[1:0], ras_ok, ctr_rd[1])) ||
+                                     (hit1 && !hit0 && taken(e1[1:0], ras_ok, ctr_rd[1])));
+  wire [XLEN-1:1] tgt0   = (e0[1:0] == BT_RET) ? ras_top : e0[XLEN:2];
+  wire [XLEN-1:1] tgt1   = (e1[1:0] == BT_RET) ? ras_top : e1[XLEN:2];
+  wire [XLEN-1:0] ptgt   = {hit0 ? tgt0 : tgt1, 1'b0};
 
   // ---- fetched word -> instruction ---------------------------------------------
   logic [31:0] c_instr32;
@@ -106,6 +123,21 @@ module three_sipp_fetch
   wire need_straddle = RVC && pc[1] && !straddle && !hi_comp;   // only after a jump
   wire [31:0] instr  = straddle ? {imem_rdata[15:0], strad_lo}
                      : is_comp  ? (c_illegal ? 32'd0 : c_instr32) : imem_rdata;
+
+  // CSR address check, decided while the instruction is fetched: execute only sees a
+  // register. Unused counters (mhpmcounter7..31 and their selectors) and mimpid,
+  // mconfigptr, mstatush, mcountinhibit exist and read as zero.
+  function automatic logic csr_exists(input logic [11:0] a);
+    casez (a)      // first match wins (the ranges below include some of these)
+      12'h300, 12'h301, 12'h304, 12'h305, 12'h310, 12'h320,        // mstatus misa mie mtvec mstatush mcountinhibit
+      12'h340, 12'h341, 12'h342, 12'h343, 12'h344,                 // mscratch mepc mcause mtval mip
+      12'hB00, 12'hB02, 12'hB80, 12'hB82,                          // mcycle(h) minstret(h)
+      12'hC00, 12'hC02, 12'hC80, 12'hC82,                          // Zicntr views
+      12'hF11, 12'hF12, 12'hF13, 12'hF14, 12'hF15: csr_exists = 1'b1;   // identification
+      12'b1011_?00?_????, 12'b0011_001?_????: csr_exists = (a[4:0] >= 5'd3);   // mhpmcounter(h), mhpmevent 3..31
+      default: csr_exists = 1'b0;
+    endcase
+  endfunction
 
   // Sequential flow: does the next instruction start in the upper half of this word?
   // A compressed one needs the same word again; the low half of a 32-bit one is saved
@@ -129,8 +161,8 @@ module three_sipp_fetch
   always_ff @(posedge clk) begin
     if (rst) begin
       pc <= RESET_PC; faddr <= RESET_PC[XLEN-1:2]; straddle <= 1'b0; strad_lo <= 16'd0;
-      x_valid <= 1'b0; x_pc <= RESET_PC; x_instr <= 32'h0000_0013; x_comp <= 1'b0;
-      x_ptaken <= 1'b0; x_ptarget <= '0; x_ghist <= '0; x_ctr <= 2'b01;
+      x_valid <= 1'b0; x_pc <= RESET_PC; x_instr <= 32'h0000_0013; x_comp <= 1'b0; x_csr_ok <= 1'b0;
+      x_ptaken <= 1'b0; x_ptarget <= '0; x_ghist <= '0; x_ctr <= 2'b01; x_hit <= 1'b0; x_way <= 1'b0;
     end else begin
       faddr <= faddr_n;
       if (rdr) begin
@@ -146,10 +178,13 @@ module three_sipp_fetch
         x_pc      <= pc;
         x_instr   <= instr;
         x_comp    <= is_comp;
+        x_csr_ok  <= csr_exists(straddle ? imem_rdata[15:4] : imem_rdata[31:20]);
         x_ptaken  <= ptaken;
         x_ptarget <= ptgt;
         x_ghist   <= ghist;
         x_ctr     <= ctr_rd;
+        x_hit     <= hit;
+        x_way     <= !hit0;
         straddle  <= seq_strad && !ptaken;
         strad_lo  <= imem_rdata[31:16];
         pc        <= ptaken ? ptgt : pc_seq;
@@ -157,30 +192,42 @@ module three_sipp_fetch
     end
   end
 
-  // ---- training ----------------------------------------------------------------
-  wire [1:0] ctr_n = upd_taken ? ((x_ctr == 2'b11) ? 2'b11 : x_ctr + 2'b01)
-                               : ((x_ctr == 2'b00) ? 2'b00 : x_ctr - 2'b01);
-  wire       btb_we = BPRED && upd_en && upd_taken;
+  // ---- training, one cycle after the instruction left execute --------------------
+  logic              t_en, t_cond, t_taken, t_ret, t_hit, t_way;
+  logic [XLEN-1:0]   t_pc, t_target;
+  logic [1:0]        t_ctr;
+  logic [BHT_BITS-1:0] t_gh;
+  always_ff @(posedge clk) begin
+    t_en <= upd_en && !rst;
+    t_cond <= upd_cond; t_taken <= upd_taken; t_ret <= upd_ret; t_target <= upd_target;
+    t_pc <= x_pc; t_ctr <= x_ctr; t_gh <= x_ghist; t_hit <= x_hit; t_way <= x_way;
+  end
+  wire [1:0] ctr_n = t_taken ? ((t_ctr == 2'b11) ? 2'b11 : t_ctr + 2'b01)
+                             : ((t_ctr == 2'b00) ? 2'b00 : t_ctr - 2'b01);
+  wire              btb_we = BPRED && t_en && t_taken;
+  wire [SETB-1:0]   wr_ix  = btb_ix(t_pc);
+  wire              wr_way = t_hit ? t_way : victim[wr_ix];
+  wire [ENTW-1:0]   wr_ent = {tag_of(t_pc), t_target[XLEN-1:1], t_ret ? BT_RET : t_cond ? BT_BRANCH : BT_JUMP};
   integer bi;
   initial for (bi = 0; bi < (1<<BHT_BITS); bi = bi + 1) bht[bi] = 2'b01;
   wire [2:0] ras_below = ras_ptr - 3'd2;
   always_ff @(posedge clk) begin
-    if (upd_en && upd_cond) bht[bht_ix(x_pc) ^ x_ghist] <= ctr_n;
-    if (btb_we) begin
-      btb_tag[btb_ix(x_pc)] <= tag_of(x_pc);
-      btb_tgt[btb_ix(x_pc)] <= upd_target[XLEN-1:1];
-      btb_typ[btb_ix(x_pc)] <= upd_ret ? BT_RET : upd_cond ? BT_BRANCH : BT_JUMP;
-    end
-    if (upd_en && upd_call) ras[ras_ptr] <= upd_seq[XLEN-1:1];
+    if (t_en && t_cond) bht[bht_ix(t_pc) ^ t_gh] <= ctr_n;
+    if (btb_we && !wr_way) btb0[wr_ix] <= wr_ent;
+    if (btb_we &&  wr_way) btb1[wr_ix] <= wr_ent;
+    if (ras_go && upd_call) ras[ras_ptr] <= upd_seq[XLEN-1:1];
     if (rst) begin
-      btb_valid <= '0; ghist <= '0; ras_ptr <= '0; ras_cnt <= '0; ras_top <= '0;
+      valid0 <= '0; valid1 <= '0; victim <= '0; ghist <= '0; ras_ptr <= '0; ras_cnt <= '0; ras_top <= '0;
     end else begin
-      if (btb_we) btb_valid[btb_ix(x_pc)] <= 1'b1;
-      if (upd_en && upd_cond) ghist <= {ghist[BHT_BITS-2:0], upd_taken};
-      if (upd_en && upd_call) begin
+      if (btb_we) begin
+        if (wr_way) valid1[wr_ix] <= 1'b1; else valid0[wr_ix] <= 1'b1;
+        victim[wr_ix] <= !wr_way;
+      end
+      if (t_en && t_cond) ghist <= {ghist[BHT_BITS-2:0], t_taken};
+      if (ras_go && upd_call) begin
         ras_top <= upd_seq[XLEN-1:1]; ras_ptr <= ras_ptr + 3'd1;
         if (ras_cnt != 4'd8) ras_cnt <= ras_cnt + 4'd1;
-      end else if (upd_en && upd_ret && ras_ok) begin
+      end else if (ras_go && upd_ret && ras_ok) begin
         ras_top <= ras[ras_below]; ras_ptr <= ras_ptr - 3'd1; ras_cnt <= ras_cnt - 4'd1;
       end
     end

@@ -19,19 +19,18 @@ module three_sipp_alu
   endfunction
   wire        slt  = (op[2:1] == 2'b01);
   wire        sub  = slt || alt;
-  wire [32:0] sum  = {1'b0, a} + {1'b0, b ^ {32{sub}}} + {32'd0, sub};
+  // keep: synthesis otherwise folds the shifter into this carry chain
+  (* keep = "true" *) wire [32:0] sum;
+  assign      sum  = {1'b0, a} + {1'b0, b ^ {32{sub}}} + {32'd0, sub};
   wire        ltu  = !sum[32];
   wire        lt   = (!op[0] && (a[31] ^ b[31])) ? a[31] : ltu;      // SLT is signed, SLTU not
   wire        left = !op[2];
   wire signed [32:0] shin = {!left && alt && a[31], left ? rev(a) : a};
   wire [32:0] shr  = $unsigned(shin >>> b[4:0]);
-  always_comb unique case (op)
-    3'b000:         y = sum[31:0];
-    3'b010, 3'b011: y = {31'd0, lt};
-    3'b001:         y = rev(shr[31:0]);
-    3'b101:         y = shr[31:0];
-    3'b100:         y = a ^ b;
-    3'b110:         y = a | b;
-    default:        y = a & b;
-  endcase
+  (* keep = "true" *) wire [31:0] sh;
+  assign      sh   = left ? rev(shr[31:0]) : shr[31:0];
+  wire [31:0] lg   = !op[1] ? (a ^ b) : op[0] ? (a & b) : (a | b);
+  wire        s_sh = (op[1:0] == 2'b01);
+  wire        s_lg = op[2] && !s_sh;
+  assign y = ({32{op == 3'b000}} & sum[31:0]) | ({32{s_sh}} & sh) | ({32{s_lg}} & lg) | {31'd0, slt && lt};
 endmodule

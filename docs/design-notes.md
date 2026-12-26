@@ -21,6 +21,11 @@ The family's integration showcase: one compact datapath that combines capabiliti
 ## Microarchitecture
 
 - 3-stage in-order pipeline: F, X (decode, register read and execute), W; divides write back out of order.
+- A result register (B) follows W and drives the register-file write, so an instruction retires one cycle after W. ALU results have no use delay (bypassed from W and B); loads and multiplies have one cycle; `BDOT` and `BMAC` finish in that register and have two cycles of use delay, except into the `rd` operand of a following `BMAC`.
+- Branch predictor: 128-entry two-way BTB, 256-entry gshare, 8-entry return stack. A misprediction costs two cycles.
+- Divider: two quotient bits per cycle after aligning the dividend, so small quotients finish early.
+- CSR instructions take three cycles in X. Counters and trap CSRs are updated one cycle after the instruction leaves X; no instruction can observe the difference.
+- The capability check compares `rs1 + imm` with both bounds in parallel with the address adder.
 - Original control, hazard and capability logic; reuses only the family's stateless math leaf cells.
 
 ## Build and test
@@ -42,7 +47,7 @@ Expected results, checked by `run_tests.sh` (FAIL lines are deliberate negative 
 |---|---|---|---|
 | `build.sh` | 0 | 1 | 0 |
 | `build_edge.sh` | 0 | 1 | 0 |
-| `run_directed.sh` | 0 | 3 | 0 |
+| `run_directed.sh` | 0 | 8 | 0 |
 
 ## Known limitations
 

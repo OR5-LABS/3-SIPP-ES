@@ -1,0 +1,27 @@
+# mstatus and mie keep implemented bits only; mstatus.MPP is read-only M (11).
+    .macro PASS_FAIL            # a0 = 1 pass, else fail code
+    li   t0, 0x20000000
+    sw   a0, 0(t0)
+9:  j    9b
+    .endm
+    .section .text.init, "ax"
+    .globl _start
+_start:
+    csrr t1, mstatus
+    li   t2, 0x1800
+    li   a0, 2
+    bne  t1, t2, 1f                 # value after reset
+    li   t0, -1
+    csrw mstatus, t0
+    csrr t1, mstatus
+    csrw mstatus, x0
+    li   t2, 0x1888
+    li   a0, 3
+    bne  t1, t2, 1f
+    csrw mie, t0
+    csrr t1, mie
+    li   t2, 0x888
+    li   a0, 4
+    bne  t1, t2, 1f
+    li   a0, 1
+1:  PASS_FAIL

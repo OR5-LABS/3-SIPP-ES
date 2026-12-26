@@ -54,3 +54,6 @@ sw/firmware.mem
 /build/
 
 compliance/
+
+# benchmark simulation sources (not build output)
+!fpga/arty_bench/sim/

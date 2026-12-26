@@ -19,14 +19,14 @@
 module three_sipp_esr_pmp #(
   parameter int NPMP = 8
 )(
-  input  wire [8*NPMP-1:0]  cfg,       // {pmpNcfg, ..., pmp0cfg}
-  input  wire [32*NPMP-1:0] addrreg,   // {pmpaddrN, ..., pmpaddr0}
-  input  wire [31:0]        addr,      // byte address of the access
-  input  wire               priv_m,    // 1 = M-mode, 0 = U-mode
-  input  wire               mmwp,      // mseccfg.MMWP: M-mode whitelist (no-match=deny)
-  input  wire               do_r,      // load
-  input  wire               do_w,      // store
-  input  wire               do_x,      // instruction fetch
+  input wire  wire [8*NPMP-1:0]  cfg,       // {pmpNcfg, ..., pmp0cfg}
+  input wire  wire [32*NPMP-1:0] addrreg,   // {pmpaddrN, ..., pmpaddr0}
+  input wire  wire [31:0]        addr,      // byte address of the access
+  input wire  wire               priv_m,    // 1 = M-mode, 0 = U-mode
+  input wire  wire               mmwp,      // mseccfg.MMWP: M-mode whitelist (no-match=deny)
+  input wire  wire               do_r,      // load
+  input wire  wire               do_w,      // store
+  input wire  wire               do_x,      // instruction fetch
   output reg                fault      // 1 = access denied -> access-fault trap
 );
   integer i;

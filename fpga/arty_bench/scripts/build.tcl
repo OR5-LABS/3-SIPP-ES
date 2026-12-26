@@ -8,7 +8,7 @@ file mkdir $out
 file copy -force [file normalize $mem] $out/firmware.mem
 cd $out
 foreach m {pkg regfile immgen rvc csr} { read_verilog -sv $cells/three_sipp_esr_$m.sv }
-read_verilog -sv $rtl/three_sipp_fetch.sv $rtl/three_sipp_div.sv rtl/three_sipp_alu.sv $rtl/three_sipp_es_core.sv $root/rtl/arty_soc.sv $root/rtl/arty_top.sv
+read_verilog -sv $rtl/three_sipp_fetch.sv $rtl/three_sipp_div.sv $rtl/three_sipp_alu.sv $rtl/three_sipp_es_core.sv $root/rtl/arty_soc.sv $root/rtl/arty_top.sv
 read_xdc $root/rtl/arty_a7_100t.xdc
 read_mem firmware.mem
 synth_design -top arty_top -part xc7a100tcsg324-1 -include_dirs $cells -generic CLK_MHZ=$mhz

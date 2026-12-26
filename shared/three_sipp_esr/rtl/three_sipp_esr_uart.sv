@@ -22,14 +22,14 @@ module three_sipp_esr_uart #(
   parameter int BAUD         = 115_200,
   parameter int BAUD_DIV_RST = CLK_HZ / BAUD
 )(
-  input  logic       clk, rst,
-  input  logic [3:0] addr,     // byte offset within the UART window
-  input  logic [7:0] wdata,
-  input  logic       we,
-  input  logic       re,
+  input  wire logic       clk, rst,
+  input  wire logic [3:0] addr,     // byte offset within the UART window
+  input  wire logic [7:0] wdata,
+  input  wire logic       we,
+  input  wire logic       re,
   output logic [7:0] rdata,
   output logic       serial_tx,
-  input  logic       serial_rx,
+  input  wire logic       serial_rx,
   output logic       tx_irq,
   output logic       rx_irq
 );

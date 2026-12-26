@@ -2,12 +2,13 @@
 // three_sipp_es_soc.sv — SoC top for the OR5 FLAGSHIP core.
 //
 // Wraps three_sipp_es_core with IMEM, DRAM, a tohost sink, and a PQC/entropy MMIO
-// block (mist_q-class capability (e)): a hardware TRNG, a capability-ID register,
-// and a SHA-3-style sponge-mix accelerator.
+// block: a pseudo-random LFSR with a fixed seed (NOT an entropy source: its sequence is
+// the same after every reset, never derive keys from it), an ID register and a 32-bit
+// mixing register (a demonstration, not SHA-3 and not cryptographic).
 //
 // Address map (family-consistent):
 //   IMEM   @ 0x0000_0000   (also holds the cap-fault trap vector @ 0x04)
-//   PQC    @ 0x1000_0000   TRNG / capid / sponge
+//   PQC    @ 0x1000_0000   LFSR / ID / mixing register
 //   tohost @ 0x2000_0000   (store 1 = PASS)
 //   DRAM   @ 0x8000_0000
 // ============================================================================
@@ -41,14 +42,24 @@ module three_sipp_es_soc
   logic [XLEN-1:0] dmem_addr, dmem_wdata, dmem_rdata;
   logic            dmem_re, dmem_we;
   logic [3:0]      dmem_be;
+  // The core drives the address phase of a synchronous memory (core_*). This model
+  // registers it and then reads its arrays combinationally, which is what a block RAM
+  // does internally: address in one cycle, data in the next.
+  logic [31:0] core_iaddr, core_daddr, core_dwdata;
+  logic        core_dre, core_dwe;
+  logic [3:0]  core_dbe;
+  always_ff @(posedge clk) begin
+    imem_addr <= core_iaddr; dmem_addr <= core_daddr; dmem_wdata <= core_dwdata;
+    dmem_be   <= core_dbe;   dmem_re   <= core_dre && !rst; dmem_we <= core_dwe && !rst;
+  end
   logic            cap_fault;
   logic [XLEN-1:0] cap_fault_addr;
 
   three_sipp_es_core #(.RESET_PC(RESET_PC)) u_core (
     .clk(clk), .rst(rst),
-    .imem_addr(imem_addr), .imem_rdata(imem_rdata),
-    .dmem_addr(dmem_addr), .dmem_re(dmem_re), .dmem_we(dmem_we),
-    .dmem_be(dmem_be), .dmem_wdata(dmem_wdata), .dmem_rdata(dmem_rdata),
+    .imem_addr(core_iaddr), .imem_rdata(imem_rdata),
+    .dmem_addr(core_daddr), .dmem_re(core_dre), .dmem_we(core_dwe),
+    .dmem_be(core_dbe), .dmem_wdata(core_dwdata), .dmem_rdata(dmem_rdata),
     .retire_valid(retire_valid), .retire_pc(retire_pc),
     .retire_instr(retire_instr), .retire_rd_we(retire_rd_we),
     .retire_rd(retire_rd), .retire_rd_val(retire_rd_val),
@@ -59,8 +70,8 @@ module three_sipp_es_soc
   assign imem_rdata = imem[imem_idx];
 
   // ==========================================================================
-  // (e) PQC / entropy block  (base 0x1000_0000)
-  //   +0x00 R  trng     — hardware random word (advances the entropy state)
+  // demonstration MMIO block  (base 0x1000_0000)
+  //   +0x00 R  lfsr     — next pseudo-random word (fixed seed after reset)
   //   +0x04 R  capid    — 0x42520001 ("BR" v1): advertises the flagship RoT
   //   +0x08 W  hashin   — absorb a word into the sponge mix
   //   +0x08 R  hashout  — squeeze the current digest word
@@ -103,7 +114,7 @@ module three_sipp_es_soc
     dmem_be[0] ? dmem_wdata[7:0]   : cur_word[7:0]
   };
 
-  // a read of the TRNG port advances the entropy state (Galois LFSR)
+  // a read of the LFSR register advances it (Galois LFSR)
   wire trng_read = dmem_re && in_pqc && (pqc_off == 4'h0);
   wire [31:0] lfsr_next = trng_state[0] ? ((trng_state >> 1) ^ 32'h8000_0057)
                                         : (trng_state >> 1);

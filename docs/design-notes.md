@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/OR5-LABS/three_sipp_es/actions/workflows/ci.yml/badge.svg)](https://github.com/OR5-LABS/three_sipp_es/actions/workflows/ci.yml)
 
-> **Status: research prototype.** It builds and passes its own self-checking simulations (see [Test status](#test-status)). It has not been through architectural compliance testing, formal verification or silicon, and is not yet production-ready.
+> **Status: research prototype.** It builds and passes its own self-checking simulations (see [Test status](#test-status)). `riscv-tests` and random co-simulation results for the current RTL, and `riscv-arch-test` v2.7.4 results for the previous RTL, are in [tests.md](../tests.md). There is no formal verification and no silicon; it is not production-ready.
 
 ## Purpose
 
@@ -20,12 +20,12 @@ The family's integration showcase: one compact datapath that combines capabiliti
 
 ## Microarchitecture
 
-- 3-stage in-order pipeline: IF, DE (decode, register read and execute), WB, with an out-of-order writeback tail.
+- 3-stage in-order pipeline: F, X (decode, register read and execute), W; divides write back out of order.
 - Original control, hazard and capability logic; reuses only the family's stateless math leaf cells.
 
 ## Build and test
 
-Requirements: Icarus Verilog 12, Python 3 (with `numpy` for the FPU vectors), and a RISC-V GCC. Scripts look for `riscv-none-elf-gcc` on `PATH`, or in the directory given by `RISCV_TC`. On Ubuntu, `gcc-riscv64-unknown-elf` works once aliased to the `riscv-none-elf-` prefix (see `.github/workflows/ci.yml`).
+Requirements: Verilator 5, Python 3, and a RISC-V GCC. Scripts look for `riscv-none-elf-gcc` on `PATH`, or in the directory given by `RISCV_TC`. On Ubuntu, `gcc-riscv64-unknown-elf` works once aliased to the `riscv-none-elf-` prefix (see `.github/workflows/ci.yml`).
 
 ```bash
 ./run_tests.sh             # run every test and compare with tests/expected.txt
@@ -36,12 +36,13 @@ Requirements: Icarus Verilog 12, Python 3 (with `numpy` for the FPU vectors), an
 
 ## Test status
 
-Recorded in an Ubuntu 24.04 container (Icarus Verilog 12, GCC 13.2 for RISC-V) on 19 September 2026.
+Expected results, checked by `run_tests.sh` (FAIL lines are deliberate negative controls):
 
-| Script | Exit | PASS lines | FAIL lines | Result |
-|---|---|---|---|---|
-| `build.sh` | 0 | 1 | 0 | Pass (baseline) |
-| `build_edge.sh` | 0 | 1 | 0 | Pass (baseline) |
+| Script | Exit | PASS lines | FAIL lines |
+|---|---|---|---|
+| `build.sh` | 0 | 1 | 0 |
+| `build_edge.sh` | 0 | 1 | 0 |
+| `run_directed.sh` | 0 | 3 | 0 |
 
 ## Known limitations
 

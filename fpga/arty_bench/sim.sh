@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# ./sim.sh [coremark|dhrystone]   run the benchmark SoC in Verilator (no board needed)
+# ./sim.sh <firmware.mem>   run the benchmark SoC in Verilator (no board needed)
+# SIM_DIR: where to build (default build/sim).
 set -euo pipefail
-D=$(cd "$(dirname "$0")" && pwd); R=$D/../..; B=${1:-coremark}; O=$D/build/sim
-mkdir -p $O; cp $D/prebuilt/$B.mem $O/firmware.mem
-SRC=""; I=""; while read -r f; do SRC="$SRC $R/$f"; I="$I -I$R/$(dirname $f)"; done < $D/files.f
-verilator --binary --timing --top tb -Wno-fatal $I --Mdir $O/obj -o sim $SRC $D/rtl/arty_soc.sv $D/sim/tb.sv > $O/verilate.log 2>&1 || { grep -m10 %Error $O/verilate.log; exit 1; }
-cd $O && ./obj/sim
+D=$(cd "$(dirname "$0")" && pwd); R=$D/../../rtl; G=$D/../../shared/three_sipp_esr/rtl; O=${SIM_DIR:-$D/build/sim}; mkdir -p $O; M=$(realpath "$1")
+verilator --cc --exe --build -j ${JOBS:-2} -O3 --x-assign fast --x-initial fast --noassert -CFLAGS -O2 -GBAUD=12500000 ${VARGS:-} --top arty_soc -Wno-fatal -Wno-lint \
+  -I$G --Mdir $O/obj -o sim $G/three_sipp_esr_{pkg,regfile,immgen,rvc,csr}.sv $R/three_sipp_{fetch,div,alu,es_core}.sv \
+  $D/rtl/arty_soc.sv $D/sim/main.cpp > $O/verilate.log 2>&1 || { grep -m10 %Error $O/verilate.log; tail -5 $O/verilate.log; exit 1; }
+W=$(mktemp -d); trap 'rm -rf $W' EXIT; cp "$M" $W/firmware.mem; cd $W && $O/obj/sim

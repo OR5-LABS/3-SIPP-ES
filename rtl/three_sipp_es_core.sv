@@ -1,801 +1,534 @@
 // ============================================================================
-// three_sipp_es_core.sv — "3-SIPP-ES": the OR5 FLAGSHIP.
+// three_sipp_es_core.sv — "3-SIPP-ES": RV32IM_Zicsr with capability bounds and
+// saturating / dot-product / multiply-accumulate instructions.
 //
-// 3-SIPP-ES is the "does-everything" flagship of the OR5 RISC-V family. It
-// is a DISTINCT, from-scratch RV32IM core (it does NOT instantiate any other
-// core) whose original pipeline CONVERGES five proven family capabilities into
-// ONE datapath. It reuses only the shared STATELESS math leaf cells
-// (three_sipp_esr_pkg types, three_sipp_esr_alu, three_sipp_esr_muldiv, three_sipp_esr_immgen,
-// three_sipp_esr_regfile); every control path, hazard mechanism, capability datapath,
-// MAC/reduce datapath and scoreboard below is original to 3-SIPP-ES.
+//   F : three_sipp_fetch (synchronous instruction memory, BTB + gshare + return stack)
+//   X : decode, register read, ALU, branch resolve, CSR/trap, capability check,
+//       data-memory address phase
+//   W : load data, multiply sum, custom units, register writeback
+//   Divides run beside the pipeline: independent instructions keep retiring, and the
+//   quotient is written back out of order through a free W slot.
 //
-//   MICROARCHITECTURE — a compact 3-stage in-order RV32IM machine with an
-//   out-of-order writeback tail:
-//     Stage 1  IF : PC + single-cycle instruction fetch.
-//     Stage 2  DE : decode + register read + EXECUTE (ALU / flagship datapaths /
-//                   branch resolve / AGU + capability check) in one comb stage.
-//     Stage 3  WB : result mux + register writeback.
-//   A long-latency flagship op (BMAC) and the M-extension launch into a
-//   SCOREBOARD and complete OUT OF ORDER via a dedicated writeback port while
-//   independent single-cycle ops keep retiring in the main pipe.
+// Custom-0 (opcode 0x0B):
+//   funct3=0 funct7=0  BDOT    rd = sum of four signed int8 products
+//   funct3=0 funct7=1  BSAT    rd = signed saturating rs1 + rs2
+//   funct3=1 funct7=0  BSETBND cap_base = rs1, cap_len = rs2, rd = old base
+//   funct3=1 funct7=1  BCHKB   rd = 1 if the byte at rs1 is inside [base, base+len)
+//   funct3=2           BRED    rd = sum of the int8 lanes of rs1 enabled by rs2[3:0]
+//   funct3=3           BMAC    rd = rd + rs1*rs2 (low 32 bits)
+//   Other custom-0 encodings are illegal instructions.
 //
-//   CONVERGED FLAGSHIP CAPABILITIES  (all custom-0, opcode 0x0B):
-//   (a) HAZARD SCOREBOARD : a per-register busy scoreboard lets
-//       independent single-cycle ops complete while a multi-cycle op (BMAC or
-//       mul/div) is in flight; the long op writes back out of order. A younger
-//       op that reads/writes a busy register interlocks until it drains.
-//   (b) CAPABILITY BOUNDS-CHECK  (mist_s-class): an in-core capability
-//       {cap_base, cap_len, cap_valid} bounds EVERY data access; an out-of-bounds
-//       load/store is suppressed and a precise capability fault is raised
-//       (redirect to a trap vector, sticky fault-addr latch).
-//   (c) FUSED / SATURATING MAC  (three_sipp_em-class): BDOT = signed int8x4
-//       fused dot-product; BSAT = signed saturating fixed-point add (clamps to
-//       [INT32_MIN, INT32_MAX] instead of wrapping).
-//   (d) SIMT-STYLE LANE REDUCE  (mist_ep2-class): BRED reduces the four signed
-//       int8 lanes of rs1 to a scalar sum, with a per-lane predicate mask taken
-//       from the low nibble of rs2 (active-lane reduction, like a warp reduce).
-//   (e) PQC MMIO  (mist_q-class): a TRNG + capability-ID + sponge block lives in
-//       three_sipp_es_soc.sv at 0x1000_0000 (this core issues ordinary loads/stores
-//       to it; the capability window is opened to cover it in the smoke).
-//
-//   PRIVILEGED STATE — machine mode only (no U/S mode, no PMP, no virtual
-//   memory). Zicsr provides the M-mode CSRs (mstatus/misa/mie/mtvec/mscratch/
-//   mepc/mcause/mtval/mip, mcycle(h)/minstret(h) and their read-only cycle/
-//   instret aliases, mvendorid/marchid/mimpid/mhartid); ECALL, EBREAK, illegal
-//   instructions and misaligned data/fetch addresses trap to mtvec, and MRET
-//   returns through mepc. The capability fault of (b) keeps its own dedicated
-//   TRAP_VECTOR and takes priority over a misaligned-address exception.
-//
-//   Custom-0 (0x0B) encoding used by this core:
-//     funct3=0 funct7=0 : BDOT    rd,rs1,rs2   int8x4 signed fused dot-product
-//     funct3=0 funct7=1 : BSAT    rd,rs1,rs2   saturating signed 32-bit add
-//     funct3=1 funct7=0 : BSETBND rd,rs1,rs2   cap_base<=rs1, cap_len<=rs2,
-//                                              rd<=old base; sets cap_valid
-//     funct3=1 funct7=1 : BCHKB   rd,rs1       rd<=1 if rs1 in [base,base+len)
-//     funct3=2 (any f7) : BRED    rd,rs1,rs2   masked int8x4 lane-reduce (sum)
-//     funct3=3 (any f7) : BMAC    rd,rs1,rs2   multi-cycle 32x32 MAC into rd
-//                                              (rd += rs1*rs2), scoreboard-tracked
+// The capability {base, len} bounds every load and store. A violation suppresses the
+// access and jumps to TRAP_VECTOR; it has priority over a misaligned-address trap and
+// does not touch the machine-mode trap CSRs. Machine mode only; no interrupts.
 // ============================================================================
 `include "three_sipp_esr_pkg.sv"
 
 module three_sipp_es_core
   import three_sipp_esr_pkg::*;
 #(
-  parameter logic [XLEN-1:0] TRAP_VECTOR = 32'h0000_0004, // cap-fault handler PC
-  parameter logic [XLEN-1:0] RESET_PC    = 32'h0000_0000  // PC out of reset
+  parameter logic [XLEN-1:0] TRAP_VECTOR = 32'h0000_0004, // capability-fault handler
+  parameter logic [XLEN-1:0] RESET_PC    = 32'h0000_0000,
+  parameter bit              BPRED       = 1'b1,
+  parameter int unsigned     BHT_BITS    = 8,
+  parameter int unsigned     BTB_BITS    = 7
 )(
   input  logic              clk,
   input  logic              rst,
-  // instruction memory (single-cycle, word addressed)
+  // Memories are read synchronously: address in one cycle, data in the next.
   output logic [XLEN-1:0]   imem_addr,
   input  logic [XLEN-1:0]   imem_rdata,
-  // data memory
   output logic [XLEN-1:0]   dmem_addr,
   output logic              dmem_re,
   output logic              dmem_we,
   output logic [3:0]        dmem_be,
   output logic [XLEN-1:0]   dmem_wdata,
   input  logic [XLEN-1:0]   dmem_rdata,
-  // retire trace
+  // retire trace, one event per retired instruction
   output logic              retire_valid,
   output logic [XLEN-1:0]   retire_pc,
   output logic [XLEN-1:0]   retire_instr,
   output logic              retire_rd_we,
   output logic [4:0]        retire_rd,
-  output logic [XLEN-1:0]   retire_rd_val,
-  // capability fault observability
-  output logic              cap_fault_o,
-  output logic [XLEN-1:0]   cap_fault_addr_o
+  output logic [XLEN-1:0]   retire_rd_val
+  ,
+  output logic              cap_fault_o,        // pulse: capability violation
+  output logic [XLEN-1:0]   cap_fault_addr_o    // address of the last violation
 );
-  localparam logic [6:0] OP_CUSTOM0 = 7'b0001011;   // 0x0B (custom-0)
-  // custom-0 funct3 selects
-  localparam logic [2:0] F3_MAC0   = 3'd0;  // BDOT (f7=0) / BSAT (f7=1)
-  localparam logic [2:0] F3_CAP    = 3'd1;  // BSETBND (f7=0) / BCHKB (f7=1)
-  localparam logic [2:0] F3_RED    = 3'd2;  // BRED
-  localparam logic [2:0] F3_BMAC   = 3'd3;  // BMAC (multi-cycle, scoreboarded)
+  localparam logic [6:0] OP_CUSTOM0 = 7'b0001011;
 
   // ==========================================================================
-  // Stage 1 : IF
+  // Pipeline control
   // ==========================================================================
-  logic [XLEN-1:0] pc;
-  logic            de_valid;
-  logic [XLEN-1:0] de_pc, de_instr;
-
-  assign imem_addr = pc;
-
-  // ---- fetch prediction (FETCH_PREDICT=0 to disable) -------------------------
-  // JAL: target is known from the instruction, so follow it from fetch.
-  // Returns (jalr x0, 0(x1|x5)): predicted from a 4-entry stack, checked in DE.
-  // The stack updates only for instructions that enter DE, and DE redirects drop
-  // the fetched one, so wrong-path instructions never touch it.
-  localparam bit FETCH_PREDICT = 1'b1;
-  logic [XLEN-1:0] ras [0:3];
-  logic [1:0]      ras_sp;                       // next free slot (wraps)
-  logic            de_pred;                      // DE instr already redirected fetch
-  logic [XLEN-1:0] de_pred_target;
-  wire             f_jal  = imem_rdata[6:0] == 7'b1101111;
-  wire             f_call = (f_jal || imem_rdata[6:0] == 7'b1100111) &&
-                            (imem_rdata[11:7] == 5'd1 || imem_rdata[11:7] == 5'd5);
-  wire             f_ret  = imem_rdata[6:0] == 7'b1100111 && imem_rdata[14:12] == 3'b000 &&
-                            imem_rdata[11:7] == 5'd0 && imem_rdata[31:20] == 12'd0 &&
-                            (imem_rdata[19:15] == 5'd1 || imem_rdata[19:15] == 5'd5);
-  wire [XLEN-1:0]  f_jal_target = pc + {{12{imem_rdata[31]}}, imem_rdata[19:12],
-                                        imem_rdata[20], imem_rdata[30:21], 1'b0};
-  wire             f_pred = FETCH_PREDICT && (f_jal || f_ret);
-  wire [XLEN-1:0]  f_pred_target = f_jal ? f_jal_target : ras[ras_sp - 2'd1];
+  logic            x_stall;            // X keeps its instruction
+  logic            w_busy;             // W needs another cycle
+  logic            rdr_q;              // registered redirect: flushes F and X
+  logic [XLEN-1:0] rdr_tgt_q;
+  logic            dbg_freeze, dbg_mode;
 
   // ==========================================================================
-  // WB-stage carries (produced by DE, consumed one cycle later).
+  // F
   // ==========================================================================
-  logic            wb_valid;
-  logic [XLEN-1:0] wb_pc, wb_instr;
-  logic [4:0]      wb_rd;
-  logic            wb_rd_we;
-  logic [XLEN-1:0] wb_val;
+  logic            fx_valid, x_comp, x_ptaken;
+  logic [XLEN-1:0] f_pc, x_pc, x_instr, x_ptarget;
+  logic            upd_en, upd_cond, upd_taken, upd_call, upd_ret;
+  logic [XLEN-1:0] upd_target, x_seq;
+
+  three_sipp_fetch #(.RESET_PC(RESET_PC), .RVC(1'b0), .BPRED(BPRED),
+                     .BHT_BITS(BHT_BITS), .BTB_BITS(BTB_BITS)) u_fetch (
+    .clk, .rst, .imem_addr, .imem_rdata,
+    .hold(x_stall), .freeze(dbg_freeze), .rdr(rdr_q), .rdr_tgt(rdr_tgt_q), .f_pc,
+    .x_valid(fx_valid), .x_pc, .x_instr, .x_comp, .x_ptaken, .x_ptarget,
+    .upd_en, .upd_cond, .upd_taken, .upd_call, .upd_ret, .upd_target, .upd_seq(x_seq));
+
+  wire x_v = fx_valid && !rdr_q;       // X holds a right-path instruction
 
   // ==========================================================================
-  // Stage 2 : DE — decode fields
+  // X : decode
   // ==========================================================================
-  wire [6:0] opcode = de_instr[6:0];
-  wire [4:0] rd     = de_instr[11:7];
-  wire [2:0] funct3 = de_instr[14:12];
-  wire [4:0] rs1    = de_instr[19:15];
-  wire [4:0] rs2    = de_instr[24:20];
-  wire [6:0] funct7 = de_instr[31:25];
+  wire [6:0] opcode = x_instr[6:0];
+  wire [4:0] rd     = x_instr[11:7];
+  wire [2:0] funct3 = x_instr[14:12];
+  wire [4:0] rs1    = x_instr[19:15];
+  wire [4:0] rs2    = x_instr[24:20];
+  wire [6:0] funct7 = x_instr[31:25];
 
-  wire [XLEN-1:0] imm_i, imm_s, imm_b, imm_u, imm_j;
-  three_sipp_esr_immgen u_imm (
-    .instr(de_instr), .imm_i(imm_i), .imm_s(imm_s),
-    .imm_b(imm_b), .imm_u(imm_u), .imm_j(imm_j)
-  );
+  logic [XLEN-1:0] imm_i, imm_s, imm_b, imm_u, imm_j;
+  three_sipp_esr_immgen u_imm (.instr(x_instr), .imm_i, .imm_s, .imm_b, .imm_u, .imm_j);
 
-  // ==========================================================================
-  // (a) SCOREBOARD — the architectural GPRs live in `shadow_regs` (this core's
-  // single register-state array), plus a per-register busy bitmap. shadow_regs
-  // absorbs BOTH writeback streams — the in-order main pipe AND the
-  // out-of-order long-op tail — into different indices in the same cycle, so it
-  // needs no write-port arbitration (unlike a 1-write-port RF). The busy bitmap
-  // is set when a long op is launched to rd and cleared when it completes. All
-  // operand reads (rs1/rs2/rd_old) source from shadow_regs with WB forwarding.
-  // A shared 1-write-port three_sipp_esr_regfile cannot carry two simultaneous
-  // writebacks to distinct regs, so 3-SIPP-ES owns its register state directly.
-  // ==========================================================================
-  logic [XLEN-1:0] shadow_regs [0:31];
-  logic [31:0]     sb_busy;              // scoreboard: reg busy (long op targets it)
-  integer si;
-  initial begin
-    for (si = 0; si < 32; si = si + 1) shadow_regs[si] = 32'd0;
-    sb_busy = 32'd0;
-  end
-
-  // ---- operand forwarding: newest value wins. Priority: in-flight WB (this
-  // cycle's main-pipe result) > shadow (last committed) . The long-op tail
-  // writes the shadow when it completes, so shadow already carries it.
-  wire [XLEN-1:0] wb_result = wb_val;
-  wire fwd_rs1 = wb_valid && wb_rd_we && (wb_rd != 5'd0) && (wb_rd == rs1);
-  wire fwd_rs2 = wb_valid && wb_rd_we && (wb_rd != 5'd0) && (wb_rd == rs2);
-  wire [XLEN-1:0] op_rs1 = (rs1 == 5'd0) ? 32'd0 : (fwd_rs1 ? wb_result : shadow_regs[rs1]);
-  wire [XLEN-1:0] op_rs2 = (rs2 == 5'd0) ? 32'd0 : (fwd_rs2 ? wb_result : shadow_regs[rs2]);
-  wire fwd_rd  = wb_valid && wb_rd_we && (wb_rd != 5'd0) && (wb_rd == rd);
-  wire [XLEN-1:0] rd_old = (rd == 5'd0) ? 32'd0 : (fwd_rd ? wb_result : shadow_regs[rd]);
-
-  // ==========================================================================
-  // DE : decode -> control
-  // ==========================================================================
-  alu_op_e   alu_op;
-  logic      alu_use_imm;
-  logic [XLEN-1:0] alu_b_imm;
-  logic      is_branch, is_jal, is_jalr, is_lui, is_auipc;
-  logic      is_load, is_store, is_op, is_opimm, is_system, is_mext;
-  logic      is_custom0;
-  logic      is_csr, is_ecall, is_ebreak, is_mret;
-  br_op_e    br_op;
-  logic      wr_rd;
-  logic      illegal;
+  logic legal, is_lui, is_auipc, is_jal, is_jalr, is_branch, is_load, is_store;
+  logic is_mul, is_div, is_custom, is_fencei, wr_rd;
+  logic is_csr, is_ecall, is_mret;
+  logic is_ebreak;
+  logic uses1, uses2;                  // operands needed in X
+  logic [2:0] alu_f3;                  // ALU function (funct3 encoding), alt = SUB / SRA
+  logic       alu_alt;
 
   always_comb begin
-    alu_op      = ALU_ADD;
-    alu_use_imm = 1'b0;
-    alu_b_imm   = imm_i;
-    is_branch   = 1'b0; is_jal = 1'b0; is_jalr = 1'b0;
-    is_lui      = 1'b0; is_auipc = 1'b0;
-    is_load     = 1'b0; is_store = 1'b0; is_op = 1'b0; is_opimm = 1'b0;
-    is_system   = 1'b0; is_mext = 1'b0; is_custom0 = 1'b0;
-    is_csr      = 1'b0; is_ecall = 1'b0; is_ebreak = 1'b0; is_mret = 1'b0;
-    br_op       = BR_NONE;
-    wr_rd       = 1'b0;
-    illegal     = 1'b0;
-
+    legal = 1'b1; wr_rd = 1'b0; uses1 = 1'b0; uses2 = 1'b0; alu_f3 = 3'b000; alu_alt = 1'b0;
+    is_lui = 1'b0; is_auipc = 1'b0; is_jal = 1'b0; is_jalr = 1'b0; is_branch = 1'b0;
+    is_load = 1'b0; is_store = 1'b0; is_mul = 1'b0; is_div = 1'b0; is_custom = 1'b0;
+    is_fencei = 1'b0; is_ebreak = 1'b0;
+    is_csr = 1'b0; is_ecall = 1'b0; is_mret = 1'b0;
     unique case (opcode)
-      OP_LUI: begin
-        is_lui = 1'b1; wr_rd = 1'b1;
-        alu_op = ALU_PASS_B; alu_use_imm = 1'b1; alu_b_imm = imm_u;
-      end
-      OP_AUIPC: begin
-        is_auipc = 1'b1; wr_rd = 1'b1;
-        alu_op = ALU_ADD; alu_use_imm = 1'b1; alu_b_imm = imm_u;
-      end
-      OP_JAL:  begin is_jal  = 1'b1; wr_rd = 1'b1; end
-      OP_JALR: begin is_jalr = 1'b1; wr_rd = 1'b1; end
+      OP_LUI:   begin is_lui = 1'b1; wr_rd = 1'b1; end
+      OP_AUIPC: begin is_auipc = 1'b1; wr_rd = 1'b1; end
+      OP_JAL:   begin is_jal = 1'b1; wr_rd = 1'b1; end
+      OP_JALR:  begin is_jalr = 1'b1; wr_rd = 1'b1; uses1 = 1'b1; legal = (funct3 == 3'b000); end
       OP_BRANCH: begin
-        is_branch = 1'b1;
-        unique case (funct3)
-          3'b000: br_op = BR_EQ;  3'b001: br_op = BR_NE;
-          3'b100: br_op = BR_LT;  3'b101: br_op = BR_GE;
-          3'b110: br_op = BR_LTU; 3'b111: br_op = BR_GEU;
-          default: illegal = 1'b1;
-        endcase
+        is_branch = 1'b1; uses1 = 1'b1; uses2 = 1'b1; legal = (funct3[2:1] != 2'b01);
       end
       OP_LOAD: begin
-        is_load = 1'b1; wr_rd = 1'b1;
-        alu_op = ALU_ADD; alu_use_imm = 1'b1; alu_b_imm = imm_i;
+        is_load = 1'b1; wr_rd = 1'b1; uses1 = 1'b1;
+        legal = (funct3[1:0] != 2'b11) && (funct3 != 3'b110);
       end
       OP_STORE: begin
-        is_store = 1'b1;
-        alu_op = ALU_ADD; alu_use_imm = 1'b1; alu_b_imm = imm_s;
+        is_store = 1'b1; uses1 = 1'b1; uses2 = 1'b1; legal = !funct3[2] && (funct3 != 3'b011);
       end
       OP_OPIMM: begin
-        is_opimm = 1'b1; wr_rd = 1'b1; alu_use_imm = 1'b1; alu_b_imm = imm_i;
-        unique case (funct3)
-          3'b000: alu_op = ALU_ADD;
-          3'b010: alu_op = ALU_SLT;
-          3'b011: alu_op = ALU_SLTU;
-          3'b100: alu_op = ALU_XOR;
-          3'b110: alu_op = ALU_OR;
-          3'b111: alu_op = ALU_AND;
-          // RV32 shift-immediate: shamt is instr[24:20]; instr[31:25] must be
-          // 0 (SLLI/SRLI) or 0100000 (SRAI). A set shamt[5] is illegal.
-          3'b001: begin
-            alu_op = ALU_SLL;
-            if (funct7 != 7'b0000000) illegal = 1'b1;
-          end
-          3'b101: begin
-            if (funct7 == 7'b0100000)      alu_op = ALU_SRA;
-            else if (funct7 == 7'b0000000) alu_op = ALU_SRL;
-            else begin alu_op = ALU_SRL;   illegal = 1'b1; end
-          end
-          default: illegal = 1'b1;
-        endcase
+        wr_rd = 1'b1; uses1 = 1'b1; alu_f3 = funct3; alu_alt = funct7[5] && (funct3 == 3'b101);
+        if (funct3 == 3'b001) legal = (funct7 == 7'd0);
+        if (funct3 == 3'b101) legal = ({funct7[6], funct7[4:0]} == 6'd0);
       end
       OP_OP: begin
-        wr_rd = 1'b1;
-        if (funct7 == 7'b0000001) begin
-          is_mext = 1'b1;
-        end else begin
-          is_op = 1'b1;
-          // only funct7 0000000, plus 0100000 for SUB/SRA, are defined
-          if (funct7 != 7'b0000000 &&
-              !(funct7 == 7'b0100000 && (funct3 == 3'b000 || funct3 == 3'b101)))
-            illegal = 1'b1;
-          unique case (funct3)
-            3'b000: begin if (funct7[5]) alu_op = ALU_SUB; else alu_op = ALU_ADD; end
-            3'b001: alu_op = ALU_SLL;
-            3'b010: alu_op = ALU_SLT;
-            3'b011: alu_op = ALU_SLTU;
-            3'b100: alu_op = ALU_XOR;
-            3'b101: begin if (funct7[5]) alu_op = ALU_SRA; else alu_op = ALU_SRL; end
-            3'b110: alu_op = ALU_OR;
-            3'b111: alu_op = ALU_AND;
-            default: illegal = 1'b1;
-          endcase
-        end
+        wr_rd = 1'b1; uses1 = 1'b1; uses2 = 1'b1; alu_f3 = funct3; alu_alt = funct7[5];
+        if (funct7 == 7'b0000001) begin is_div = funct3[2]; is_mul = !funct3[2]; end
+        else legal = (funct7 == 7'd0) ||
+                     (funct7 == 7'b0100000 && (funct3 == 3'b000 || funct3 == 3'b101));
       end
       OP_CUSTOM0: begin
-        is_custom0 = 1'b1;
-        // BCHKB (f3=1,f7=1) writes rd; BSETBND writes rd (old base); BDOT/BSAT/
-        // BRED write rd; BMAC writes rd (multi-cycle). All write rd.
+        is_custom = 1'b1;
         wr_rd = 1'b1;
+        // BMAC feeds the multiplier and BSETBND/BCHKB use the capability here in X
+        uses1 = (funct3 == 3'd1) || (funct3 == 3'd3);
+        uses2 = uses1;
+        legal = (funct3 == 3'd2) || (funct3 == 3'd3) || (funct3[2:1] == 2'b00 && funct7[6:1] == 6'd0);
       end
+      OP_FENCE: begin is_fencei = (funct3 == 3'b001); legal = (funct3[2:1] == 2'b00); end
       OP_SYSTEM: begin
-        is_system = 1'b1;
         if (funct3 == 3'b000) begin
-          unique case (de_instr[31:20])
+          unique case (x_instr[31:20])
             12'h000: is_ecall  = 1'b1;
             12'h001: is_ebreak = 1'b1;
             12'h302: is_mret   = 1'b1;
-            12'h105: ;                      // WFI retires as a NOP
-            default: illegal = 1'b1;
+            12'h105: ;                          // WFI completes at once
+            default: legal = 1'b0;
           endcase
-        end else if (funct3 == 3'b100) begin
-          illegal = 1'b1;                   // no SYSTEM encoding with funct3=4
         end else begin
-          is_csr = 1'b1; wr_rd = 1'b1;      // CSRRW/S/C and the immediate forms
+          is_csr = 1'b1; wr_rd = 1'b1; uses1 = !funct3[2]; legal = (funct3 != 3'b100);
         end
       end
-      OP_FENCE: ;                    // NOP
-      default: illegal = 1'b1;
+      default: legal = 1'b0;
     endcase
   end
+  wire is_bmac    = is_custom && (funct3 == 3'd3);
+  wire is_bsetbnd = is_custom && (funct3 == 3'd1) && !funct7[0];
+  wire is_bchkb   = is_custom && (funct3 == 3'd1) &&  funct7[0];
 
   // ==========================================================================
-  // DE : EXECUTE — base ALU
+  // X : registers and forwarding
+  // The result of the instruction in W is bypassed when it was computed in X (w_alu).
+  // Results produced in W (loads, multiplies, custom units) are not: an instruction that
+  // needs one in X waits one cycle and reads the register file. Custom units take their
+  // operands in W instead and never wait (w_late*, pw_val).
   // ==========================================================================
-  wire [XLEN-1:0] alu_a =
-        is_auipc ? de_pc :
-        is_lui   ? 32'd0 : op_rs1;
-  wire [XLEN-1:0] alu_b = alu_use_imm ? alu_b_imm : op_rs2;
-  wire [XLEN-1:0] alu_y;
-  three_sipp_esr_alu u_alu (.op(alu_op), .a(alu_a), .b(alu_b), .y(alu_y));
+  logic            w_valid, w_we, w_slow;       // w_we implies rd != 0
+  logic [4:0]      w_rd;
+  logic [XLEN-1:0] w_alu, w_val, pw_val;
+  logic            rf_we;
+  logic [4:0]      rf_wa, rf_ra1;
+  logic [XLEN-1:0] rf_wd, rf_rd1, rf_rd2;
+  three_sipp_esr_regfile #(.WRITE_FIRST(0)) u_rf (.clk, .ra1(rf_ra1), .ra2(rs2),
+    .rd1(rf_rd1), .rd2(rf_rd2), .we(rf_we), .wa(rf_wa), .wd(rf_wd));
+  // third read port (old rd of the accumulating instructions): a second copy
+  logic [XLEN-1:0] rf_rd3, rf_nc;
+  three_sipp_esr_regfile #(.WRITE_FIRST(0)) u_rf3 (.clk, .ra1(rd), .ra2(5'd0),
+    .rd1(rf_rd3), .rd2(rf_nc), .we(rf_we), .wa(rf_wa), .wd(rf_wd));
+
+  wire w_wr = w_valid && w_we;
+  wire m1   = w_wr && (w_rd == rs1);
+  wire m2   = w_wr && (w_rd == rs2);
+  wire [XLEN-1:0] op1 = m1 ? w_alu : rf_rd1;
+  wire [XLEN-1:0] op2 = m2 ? w_alu : rf_rd2;
+  wire hz_slow = w_slow && ((m1 && uses1) || (m2 && uses2));
 
   // ==========================================================================
-  // (c) FUSED int8x4 dot-product (BDOT) + SATURATING add (BSAT)
+  // X : execute
   // ==========================================================================
-  wire signed [7:0] d0 = op_rs1[7:0],   d1 = op_rs1[15:8];
-  wire signed [7:0] d2 = op_rs1[23:16], d3 = op_rs1[31:24];
-  wire signed [7:0] e0 = op_rs2[7:0],   e1 = op_rs2[15:8];
-  wire signed [7:0] e2 = op_rs2[23:16], e3 = op_rs2[31:24];
-  wire signed [15:0] pp0 = d0*e0, pp1 = d1*e1, pp2 = d2*e2, pp3 = d3*e3;
-  wire signed [31:0] bdot =
-        $signed({{16{pp0[15]}},pp0}) + $signed({{16{pp1[15]}},pp1}) +
-        $signed({{16{pp2[15]}},pp2}) + $signed({{16{pp3[15]}},pp3});
+  wire [XLEN-1:0] alu_a = is_lui ? 32'd0 : is_auipc ? x_pc : op1;
+  wire [XLEN-1:0] alu_b = (is_lui || is_auipc) ? imm_u : (opcode == OP_OPIMM) ? imm_i : op2;
+  logic [XLEN-1:0] alu_y;
+  three_sipp_alu u_alu (.op(alu_f3), .alt(alu_alt), .a(alu_a), .b(alu_b), .y(alu_y));
 
-  // Saturating signed 32-bit add: rs1 + rs2 clamped to [INT32_MIN,INT32_MAX].
-  wire signed [32:0] sat_sum = $signed({op_rs1[31],op_rs1}) + $signed({op_rs2[31],op_rs2});
-  wire [XLEN-1:0] bsat =
-        (sat_sum >  $signed(33'sh0_7FFF_FFFF)) ? 32'h7FFF_FFFF :
-        (sat_sum <  $signed(33'sh1_8000_0000)) ? 32'h8000_0000 :
-        sat_sum[31:0];
+  // load/store/JALR address: its own adder, outside the ALU result mux
+  wire [XLEN-1:0] ls_addr = op1 + (is_store ? imm_s : imm_i);
+  wire [1:0]      ls_off  = ls_addr[1:0];
+
+  logic br_taken;
+  wire  cmp_eq  = (op1 == op2);
+  wire  cmp_ltu = (op1 < op2);
+  wire  cmp_lt  = (op1[31] != op2[31]) ? op1[31] : cmp_ltu;
+  always_comb unique case (funct3[2:1])
+    2'b00:   br_taken = cmp_eq  ^ funct3[0];
+    2'b10:   br_taken = cmp_lt  ^ funct3[0];
+    default: br_taken = cmp_ltu ^ funct3[0];
+  endcase
+
+  assign x_seq = x_pc + (x_comp ? 32'd2 : 32'd4);
+  wire [XLEN-1:0] x_pcrel  = x_pc + (is_jal ? imm_j : imm_b);
+  wire [XLEN-1:0] x_jalr   = {ls_addr[XLEN-1:1], 1'b0};
+  wire            is_cti   = legal && (is_branch || is_jal || is_jalr);
+  wire            x_taken  = legal && (is_jal || is_jalr || (is_branch && br_taken));
+  wire [XLEN-1:0] x_target = is_jalr ? x_jalr : x_pcrel;
+  // Every prediction is checked, also on instructions that are not control transfers
+  // (a stale entry after code was modified). The two targets are compared separately so
+  // that the PC-relative one does not wait for the register operands.
+  wire            tgt_ok   = is_jalr ? (x_ptarget == x_jalr) : (x_ptarget == x_pcrel);
+  wire            x_mispred = x_taken ? !(x_ptaken && tgt_ok) : x_ptaken;
+
+  // ---- divider --------------------------------------------------------------
+  logic            div_start, div_busy, div_done;
+  logic [XLEN-1:0] div_result;
+  three_sipp_div u_div (.clk, .rst, .start(div_start), .is_signed(!funct3[0]), .is_rem(funct3[1]),
+    .a(op1), .b(op2), .busy(div_busy), .done(div_done), .result(div_result));
+  wire x_div = x_v && is_div;
+  // The divide leaves X at once. Its destination stays reserved until the quotient has
+  // been written; the write waits for a cycle in which W is empty, and X is held for one
+  // cycle to make sure there is one.
+  logic            div_act, div_pend;  // destination reserved; quotient waiting
+  logic [4:0]      div_rd;
+  logic [XLEN-1:0] div_pc, div_instr, div_val;
+  wire  div_wb  = div_pend && !w_valid;
+  // custom units read their operands in W, but from the register file as of X
+  wire  need1   = uses1 || is_custom, need2 = uses2 || is_custom;
+  wire  hz_div  = div_act && (is_div || ((div_rd != 5'd0) &&
+                  ((need1 && rs1 == div_rd) || (need2 && rs2 == div_rd) || (wr_rd && rd == div_rd))));
+  assign div_start = x_div && !x_stall;
+  assign x_stall   = (x_v && (hz_slow || hz_div)) || div_pend;
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      div_act <= 1'b0; div_pend <= 1'b0;
+    end else begin
+      if (div_start) begin
+        div_act <= 1'b1; div_rd <= rd; div_pc <= x_pc; div_instr <= x_instr;
+      end
+      if (div_done) begin div_pend <= 1'b1; div_val <= div_result; end
+      if (div_wb)   begin div_pend <= 1'b0; div_act <= 1'b0; end
+    end
+  end
+
+  wire x_go = x_v && !x_stall;         // the instruction in X leaves it this cycle
 
   // ==========================================================================
-  // (d) SIMT-style masked lane REDUCE (BRED): sum the four signed int8 lanes of
-  // rs1 whose predicate bit in rs2[3:0] is set (active-lane warp reduce).
+  // X : capability. In bounds: base <= addr and addr+size <= base+len (33-bit).
   // ==========================================================================
-  wire signed [31:0] l0 = op_rs2[0] ? $signed({{24{d0[7]}},d0}) : 32'sd0;
-  wire signed [31:0] l1 = op_rs2[1] ? $signed({{24{d1[7]}},d1}) : 32'sd0;
-  wire signed [31:0] l2 = op_rs2[2] ? $signed({{24{d2[7]}},d2}) : 32'sd0;
-  wire signed [31:0] l3 = op_rs2[3] ? $signed({{24{d3[7]}},d3}) : 32'sd0;
-  wire [XLEN-1:0] bred = l0 + l1 + l2 + l3;
-
-  // ==========================================================================
-  // (b) CAPABILITY register + bounds check
-  // ==========================================================================
-  logic [XLEN-1:0] cap_base, cap_len;
-  logic            cap_valid;
-  logic [XLEN-1:0] cap_fault_addr;
-  logic            cap_fault_sticky;
+  logic [XLEN-1:0] cap_base, cap_len, cap_fault_addr;
+  logic [XLEN:0]   cap_end;            // base + len, kept registered
   assign cap_fault_addr_o = cap_fault_addr;
-
-  // custom-0 sub-decode
-  wire is_bdot    = is_custom0 && (funct3 == F3_MAC0) && (funct7 == 7'd0);
-  wire is_bsat    = is_custom0 && (funct3 == F3_MAC0) && (funct7 == 7'd1);
-  wire is_bsetbnd = is_custom0 && (funct3 == F3_CAP)  && (funct7 == 7'd0);
-  wire is_bchkb   = is_custom0 && (funct3 == F3_CAP)  && (funct7 == 7'd1);
-  wire is_bred    = is_custom0 && (funct3 == F3_RED);
-  wire is_bmac    = is_custom0 && (funct3 == F3_BMAC);
-
-  // in-bounds test: base <= addr AND addr+size <= base+len, in 33-bit math.
-  function automatic [2:0] mem_size(input [2:0] f3);
-    unique case (f3[1:0])
-      2'b00:   mem_size = 3'd1;   // byte
-      2'b01:   mem_size = 3'd2;   // half
-      default: mem_size = 3'd4;   // word
-    endcase
-  endfunction
-  wire [XLEN-1:0] mem_eaddr = alu_y;              // rs1 + imm effective address
-  wire [2:0]      acc_sz    = mem_size(funct3);
-  wire [32:0] lo_ok = {1'b0, mem_eaddr} - {1'b0, cap_base};             // >=0 => in
-  wire [32:0] end_acc = {1'b0, mem_eaddr} + {30'b0, acc_sz};            // addr+size
-  wire [32:0] cap_end = {1'b0, cap_base} + {1'b0, cap_len};             // base+len
-  wire in_bounds = cap_valid &&
-                   (mem_eaddr >= cap_base) &&
-                   (end_acc <= cap_end);
-  // BCHKB queries an arbitrary address in rs1 (word-sized probe).
-  wire [32:0] chk_end = {1'b0, op_rs1} + 33'd1;
-  wire chk_ok = cap_valid && (op_rs1 >= cap_base) && (chk_end <= cap_end);
-
-  // A data access that violates the capability -> fault, suppress the access.
-  wire mem_access   = de_valid && (is_load || is_store);
-  wire cap_violation = mem_access && !in_bounds;
-
-  // Address-misaligned data access (this core has no misaligned-access
-  // hardware): a standard load/store-address-misaligned exception. The
-  // capability check is this core's own mechanism and keeps priority.
-  wire mem_misaligned = mem_access && !cap_violation &&
-        ((acc_sz == 3'd4 && mem_eaddr[1:0] != 2'b00) ||
-         (acc_sz == 3'd2 && mem_eaddr[0]));
+  wire [2:0]  acc_sz    = 3'd1 << funct3[1:0];
+  wire        x_mem     = legal && (is_load || is_store);
+  wire        in_bounds = (ls_addr >= cap_base) &&
+                          (({1'b0, ls_addr} + {30'd0, acc_sz}) <= cap_end);
+  wire        x_capv    = x_mem && !in_bounds;
+  wire        chk_ok    = (op1 >= cap_base) && ({1'b0, op1} < cap_end);
+  wire        x_misal   = x_mem && !x_capv &&
+                          ((funct3[1:0] == 2'd2 && ls_off != 2'b00) || (funct3[1:0] == 2'd1 && ls_off[0]));
 
   // ==========================================================================
-  // Zicsr : machine-mode CSR file + trap state.
-  // 3-SIPP-ES executes entirely in machine mode (no U/S mode, no PMP, no
-  // virtual memory), so mstatus.MPP is hardwired to 2'b11 and only MIE/MPIE
-  // are stateful. mtvec is direct mode only (MODE hardwired to 0).
+  // X : machine-mode CSRs and traps (no U/S mode, no PMP, no interrupts).
+  // MPP is hardwired to M and mtvec to direct mode.
   // ==========================================================================
-  // CSR numbers the shared three_sipp_esr_pkg does not carry.
-  localparam logic [11:0] CSR_MIMPID    = 12'hF13;
-  localparam logic [11:0] CSR_CYCLE     = 12'hC00;
-  localparam logic [11:0] CSR_INSTRET   = 12'hC02;
-  localparam logic [11:0] CSR_CYCLEH    = 12'hC80;
-  localparam logic [11:0] CSR_INSTRETH  = 12'hC82;
-  localparam logic [XLEN-1:0] MISA_RV32IM = 32'h4000_1100;  // MXL=1, I, M
-
+  localparam logic [11:0] CSR_MIMPID = 12'hF13, CSR_CYCLE = 12'hC00, CSR_INSTRET = 12'hC02,
+                          CSR_CYCLEH = 12'hC80, CSR_INSTRETH = 12'hC82;
+  localparam logic [XLEN-1:0] MISA = 32'h4080_1100;       // RV32 I, M, X
   logic            mst_mie, mst_mpie;
   logic [XLEN-1:0] mie_r, mtvec_r, mscratch_r, mepc_r, mcause_r, mtval_r;
   logic [63:0]     mcycle_r, minstret_r;
-
-  wire [11:0]      csr_addr    = de_instr[31:20];
-  wire [XLEN-1:0]  mstatus_val = {19'd0, 2'b11, 3'd0, mst_mpie, 3'd0, mst_mie, 3'd0};
-
+  wire  [11:0]     csr_num = x_instr[31:20];
   logic [XLEN-1:0] csr_rdata;
-  logic            csr_unknown;
+  logic            csr_known;
   always_comb begin
-    csr_unknown = 1'b0;
-    unique case (csr_addr)
-      CSR_MSTATUS  : csr_rdata = mstatus_val;
-      CSR_MISA     : csr_rdata = MISA_RV32IM;
+    csr_known = 1'b1;
+    unique case (csr_num)
+      CSR_MSTATUS  : csr_rdata = {19'd0, 2'b11, 3'd0, mst_mpie, 3'd0, mst_mie, 3'd0};
+      CSR_MISA     : csr_rdata = MISA;
       CSR_MIE      : csr_rdata = mie_r;
       CSR_MTVEC    : csr_rdata = mtvec_r;
       CSR_MSCRATCH : csr_rdata = mscratch_r;
       CSR_MEPC     : csr_rdata = mepc_r;
       CSR_MCAUSE   : csr_rdata = mcause_r;
       CSR_MTVAL    : csr_rdata = mtval_r;
-      CSR_MIP      : csr_rdata = 32'd0;          // no interrupt sources
+      CSR_MIP      : csr_rdata = 32'd0;
       CSR_MCYCLE,   CSR_CYCLE    : csr_rdata = mcycle_r[31:0];
       CSR_MCYCLEH,  CSR_CYCLEH   : csr_rdata = mcycle_r[63:32];
       CSR_MINSTRET, CSR_INSTRET  : csr_rdata = minstret_r[31:0];
       CSR_MINSTRETH,CSR_INSTRETH : csr_rdata = minstret_r[63:32];
       CSR_MVENDORID, CSR_MARCHID, CSR_MIMPID, CSR_MHARTID: csr_rdata = 32'd0;
-      default: begin csr_rdata = 32'd0; csr_unknown = 1'b1; end
+      default: begin csr_rdata = 32'd0; csr_known = 1'b0; end
     endcase
   end
+  wire             csr_wen = is_csr && ((funct3[1:0] == 2'b01) || (rs1 != 5'd0));
+  wire [XLEN-1:0]  csr_src = funct3[2] ? {27'd0, rs1} : op1;
+  wire [XLEN-1:0]  csr_wdata = (funct3[1:0] == 2'b01) ? csr_src :
+                               (funct3[1:0] == 2'b10) ? (csr_rdata | csr_src) : (csr_rdata & ~csr_src);
+  wire csr_bad = is_csr && (!csr_known || (csr_wen && csr_num[11:10] == 2'b11));
 
-  wire [XLEN-1:0] csr_src    = funct3[2] ? {27'd0, rs1} : op_rs1;  // uimm or rs1
-  wire            csr_wen    = is_csr && ((funct3[1:0] == 2'b01) || (rs1 != 5'd0));
-  logic [XLEN-1:0] csr_wdata;
+  wire exc_ill = !legal || csr_bad;
+  wire exc_fma = x_taken && (x_target[1:0] != 2'b00);
+  wire x_exc   = exc_ill || is_ebreak || is_ecall || exc_fma || x_misal;
+  logic [3:0]      exc_cause;
+  logic [XLEN-1:0] exc_tval;
   always_comb begin
-    unique case (funct3[1:0])
-      2'b01:   csr_wdata = csr_src;                 // CSRRW / CSRRWI
-      2'b10:   csr_wdata = csr_rdata |  csr_src;    // CSRRS / CSRRSI
-      default: csr_wdata = csr_rdata & ~csr_src;    // CSRRC / CSRRCI
-    endcase
+    if      (exc_ill)   begin exc_cause = CAUSE_ILLEGAL;    exc_tval = x_instr;  end
+    else if (is_ebreak) begin exc_cause = CAUSE_BREAKPOINT; exc_tval = x_pc;     end
+    else if (is_ecall)  begin exc_cause = CAUSE_ECALL_M;    exc_tval = 32'd0;    end
+    else if (exc_fma)   begin exc_cause = 4'd0;             exc_tval = x_target; end
+    else                begin exc_cause = is_load ? 4'd4 : 4'd6; exc_tval = ls_addr; end
   end
-  // Writing a read-only CSR (top two address bits 11) is illegal, as is any
-  // CSR this core does not implement.
-  wire csr_illegal = is_csr && (csr_unknown || (csr_wen && (csr_addr[11:10] == 2'b11)));
+  wire x_commit = x_go && !x_exc && !x_capv;
+  wire csr_we   = x_commit && csr_wen;
+  assign cap_fault_o = x_go && x_capv;
 
-  // A write to either half of minstret suppresses that instruction's retire
-  // increment (see the sequential block).
-  wire csr_wr_instret = de_commits && is_csr && csr_wen &&
-        ((csr_addr == CSR_MINSTRET) || (csr_addr == CSR_MINSTRETH));
-
-  // ==========================================================================
-  // DE : branch / jump resolution
-  // ==========================================================================
-  logic branch_taken;
-  always_comb begin
-    unique case (br_op)
-      BR_EQ : branch_taken = (op_rs1 == op_rs2);
-      BR_NE : branch_taken = (op_rs1 != op_rs2);
-      BR_LT : branch_taken = ($signed(op_rs1) <  $signed(op_rs2));
-      BR_GE : branch_taken = ($signed(op_rs1) >= $signed(op_rs2));
-      BR_LTU: branch_taken = (op_rs1 <  op_rs2);
-      BR_GEU: branch_taken = (op_rs1 >= op_rs2);
-      default: branch_taken = 1'b0;
-    endcase
-  end
-  wire [XLEN-1:0] jalr_target = (op_rs1 + imm_i) & ~32'd1;
-  wire [XLEN-1:0] br_target   = de_pc + imm_b;
-  wire [XLEN-1:0] jal_target  = de_pc + imm_j;
-
-  // ==========================================================================
-  // DE : data-memory AGU (single-cycle, ALIGNED sub-word). Access suppressed on
-  // a capability violation.
-  // ==========================================================================
-  wire [1:0] mem_off = mem_eaddr[1:0];
-  logic [31:0] st_raw;
-  always_comb begin
-    unique case (funct3)
-      3'b000:  st_raw = {24'b0, op_rs2[7:0]};    // SB
-      3'b001:  st_raw = {16'b0, op_rs2[15:0]};   // SH
-      default: st_raw = op_rs2;                  // SW
-    endcase
-  end
-  wire [3:0] be_all = (funct3 == 3'b000) ? 4'h1 :
-                      (funct3 == 3'b001) ? 4'h3 : 4'hF;
-
-  // memory driven only when not stalled, not a capability violation and not a
-  // misaligned access (both of those trap instead)
-  wire do_access = mem_access && !de_stall && !cap_violation && !mem_misaligned;
-  assign dmem_addr  = {mem_eaddr[XLEN-1:2], 2'b00};
-  assign dmem_re    = do_access && is_load;
-  assign dmem_we    = do_access && is_store;
-  assign dmem_be    = is_store ? (be_all << mem_off) : 4'b0000;
-  assign dmem_wdata = st_raw << {mem_off, 3'b000};
-
-  // load result assembly (aligned)
-  wire [63:0] ld_sh  = {32'b0, dmem_rdata} >> {mem_off, 3'b000};
-  wire [7:0]  lb_b   = ld_sh[7:0];
-  wire [15:0] lh_h   = ld_sh[15:0];
-  logic [XLEN-1:0] load_ext;
-  always_comb begin
-    unique case (funct3)
-      3'b000:  load_ext = {{24{lb_b[7]}},  lb_b};
-      3'b001:  load_ext = {{16{lh_h[15]}}, lh_h};
-      3'b100:  load_ext = {24'd0, lb_b};
-      3'b101:  load_ext = {16'd0, lh_h};
-      default: load_ext = ld_sh[31:0];
-    endcase
-  end
-
-  // ==========================================================================
-  // (a) SCOREBOARD long-op unit: M-extension (mul/div) and BMAC share one
-  // multi-cycle slot. Launch into the scoreboard, stall only on a true data
-  // hazard against the busy register, complete OUT OF ORDER via a dedicated
-  // writeback that races ahead-retired younger single-cycle ops.
-  // ==========================================================================
-  logic            lo_inflight;   // a long op is in flight
-  logic [4:0]      lo_rd;         // its destination
-  logic [XLEN-1:0] lo_pc, lo_instr;
-  logic            lo_is_bmac;    // BMAC (vs mul/div)
-  logic [XLEN-1:0] lo_acc;        // BMAC accumulate base (rd_old)
-
-  // muldiv leaf (also used to form BMAC's rs1*rs2 product via MD_MUL)
-  md_op_e md_op;
-  always_comb begin
-    if (is_bmac) md_op = MD_MUL;
-    else unique case (funct3)
-      3'b000: md_op = MD_MUL;   3'b001: md_op = MD_MULH;
-      3'b010: md_op = MD_MULHSU;3'b011: md_op = MD_MULHU;
-      3'b100: md_op = MD_DIV;   3'b101: md_op = MD_DIVU;
-      3'b110: md_op = MD_REM;   default: md_op = MD_REMU;
-    endcase
-  end
-
-  wire is_longop = is_mext || is_bmac;
-
-  // Scoreboard data hazard: the instruction in DE reads or writes a register a
-  // long op is still computing. Because rd_old for BMAC also reads a reg, we
-  // check rs1, rs2, and rd against the busy bitmap.
-  wire sb_hazard = de_valid &&
-        ( (rs1 != 5'd0 && sb_busy[rs1]) ||
-          (rs2 != 5'd0 && sb_busy[rs2]) ||
-          (wr_rd && rd != 5'd0 && sb_busy[rd]) );
-
-  // launch a long op: DE holds a long op, no other long op in flight, no hazard.
-  wire lo_launch = de_valid && is_longop && !lo_inflight && !sb_hazard && !exc_any;
-  wire lo_start  = lo_launch;
-
-  logic            md_busy, md_done;
-  logic [XLEN-1:0] md_result;
-  three_sipp_esr_muldiv u_md (
-    .clk(clk), .rst(rst), .start(lo_start), .op(md_op),
-    .a(op_rs1), .b(op_rs2), .busy(md_busy), .done(md_done), .result(md_result)
-  );
-  // BMAC final value = accumulate base + product (product is MD_MUL result).
-  wire [XLEN-1:0] lo_wb_val = lo_is_bmac ? (lo_acc + md_result) : md_result;
-
-  // ==========================================================================
-  // DE : compute the in-order (single-cycle) result carried to WB
-  // ==========================================================================
-  wire [XLEN-1:0] link_val = de_pc + 32'd4;
-  logic [XLEN-1:0] de_result;
-  always_comb begin
-    if (is_load)                 de_result = load_ext;
-    else if (is_csr)             de_result = csr_rdata;
-    else if (is_jal || is_jalr)  de_result = link_val;
-    else if (is_bdot)            de_result = bdot;
-    else if (is_bsat)            de_result = bsat;
-    else if (is_bred)            de_result = bred;
-    else if (is_bsetbnd)         de_result = cap_base;      // old base
-    else if (is_bchkb)           de_result = {31'b0, chk_ok};
-    else                         de_result = alu_y;         // ALU/LUI/AUIPC
-  end
-
-  // ==========================================================================
-  // DE : stalls & redirects
-  // ==========================================================================
-  // Stall the front end when:
-  //   * a long op is in DE but cannot launch yet (scoreboard hazard), OR
-  //   * a scoreboard hazard blocks ANY op that depends on an in-flight long op.
-  // A single-cycle op with no scoreboard hazard proceeds even while a long op
-  // is in flight (out-of-order writeback groundwork).
-  wire cannot_launch_longop = de_valid && is_longop && (lo_inflight || sb_hazard);
-  wire de_stall = sb_hazard || cannot_launch_longop;
-
-  // ---- synchronous exceptions (machine mode) -------------------------------
-  wire br_or_jump = (is_branch && branch_taken) || is_jal || is_jalr;
-  wire [XLEN-1:0] bj_target =
-        is_jalr ? jalr_target :
-        is_jal  ? jal_target  : br_target;
-
-  wire exc_illegal  = de_valid && (illegal || csr_illegal);
-  wire exc_ebreak   = de_valid && is_ebreak;
-  wire exc_ecall    = de_valid && is_ecall;
-  wire exc_fetch_ma = de_valid && br_or_jump && (bj_target[1:0] != 2'b00);
-  wire exc_load_ma  = de_valid && mem_misaligned && is_load;
-  wire exc_store_ma = de_valid && mem_misaligned && is_store;
-  wire exc_any = exc_illegal || exc_ebreak || exc_ecall ||
-                 exc_fetch_ma || exc_load_ma || exc_store_ma;
-
-  logic [XLEN-1:0] exc_cause, exc_tval;
-  always_comb begin
-    if      (exc_illegal)  begin exc_cause = 32'd2;  exc_tval = de_instr;  end
-    else if (exc_ebreak)   begin exc_cause = 32'd3;  exc_tval = de_pc;     end
-    else if (exc_ecall)    begin exc_cause = 32'd11; exc_tval = 32'd0;     end
-    else if (exc_fetch_ma) begin exc_cause = 32'd0;  exc_tval = bj_target; end
-    else if (exc_load_ma)  begin exc_cause = 32'd4;  exc_tval = mem_eaddr; end
-    else                   begin exc_cause = 32'd6;  exc_tval = mem_eaddr; end
-  end
-
-  wire trap_taken = de_valid && !de_stall && exc_any;
-
-  // control redirect: taken branch / jump / MRET, OR a capability fault trap,
-  // OR a machine-mode trap entry.
-  // no redirect if fetch already went to the right place
-  wire pred_ok = de_pred && (is_jal || (is_jalr && jalr_target == de_pred_target));
-  wire ctrl_redirect = de_valid && !de_stall && !exc_any &&
-        ((br_or_jump && !pred_ok) || is_mret);
-  wire [XLEN-1:0] ctrl_target = is_mret ? mepc_r : bj_target;
-
-  wire fault_redirect = de_valid && !de_stall && cap_violation;
-
-  wire de_redirect = ctrl_redirect || fault_redirect || trap_taken;
-  wire [XLEN-1:0] de_target = trap_taken     ? mtvec_r     :
-                              fault_redirect ? TRAP_VECTOR : ctrl_target;
-
-  assign cap_fault_o = fault_redirect;
-
-  // an in-order op commits this cycle (writes WB latch) if DE valid, not stalled,
-  // not a long op (those write back out of order), not a suppressed store, and
-  // not a fault (a faulting or trapping mem op does not write rd).
-  wire de_commits = de_valid && !de_stall && !is_longop &&
-                    !exc_any && !cap_violation;
-
-  // ==========================================================================
-  // Stage 3 : WB writeback arbitration. The long-op tail has priority; the
-  // main pipe writes when the long op is not completing this cycle. Because a
-  // single-cycle op that commits alongside an in-flight long op targets a
-  // DIFFERENT register (guaranteed by the scoreboard hazard check), the two
-  // writeback streams never target the same GPR in the same cycle.
-  // ==========================================================================
-  wire lo_complete = lo_inflight && md_done;
-
-  // retire trace: prefer the completing long op on its completion cycle, else
-  // the in-order WB latch. Both writeback streams commit to shadow_regs in the
-  // sequential block; this trace just surfaces one event per cycle for the TB.
-  wire wb_writes = wb_valid && wb_rd_we && (wb_rd != 5'd0);
-  assign retire_valid  = lo_complete || wb_valid;
-  assign retire_pc     = lo_complete ? lo_pc    : wb_pc;
-  assign retire_instr  = lo_complete ? lo_instr : wb_instr;
-  assign retire_rd_we  = lo_complete ? (lo_rd != 5'd0) : wb_writes;
-  assign retire_rd     = lo_complete ? lo_rd : wb_rd;
-  assign retire_rd_val = lo_complete ? lo_wb_val : wb_val;
-
-  // ==========================================================================
-  // Sequential state
-  // ==========================================================================
   always_ff @(posedge clk) begin
     if (rst) begin
-      pc          <= RESET_PC;
-      de_valid    <= 1'b0;
-      de_pc       <= RESET_PC;
-      de_instr    <= 32'h0000_0013;   // NOP
-      de_pred     <= 1'b0;
-      ras_sp      <= 2'd0;
-      wb_valid    <= 1'b0;
-      wb_rd_we    <= 1'b0;
-      lo_inflight <= 1'b0;
-      lo_is_bmac  <= 1'b0;
-      sb_busy     <= 32'd0;
-      // reset capability spans all memory, valid (unbounded until narrowed)
-      cap_base    <= 32'd0;
-      cap_len     <= 32'hFFFF_FFFF;
-      cap_valid   <= 1'b1;
-      cap_fault_addr   <= 32'd0;
-      cap_fault_sticky <= 1'b0;
-      // ---- Zicsr / trap state ----
-      mst_mie     <= 1'b0;
-      mst_mpie    <= 1'b0;
-      mie_r       <= 32'd0;
-      mtvec_r     <= 32'd0;
-      mscratch_r  <= 32'd0;
-      mepc_r      <= 32'd0;
-      mcause_r    <= 32'd0;
-      mtval_r     <= 32'd0;
-      mcycle_r    <= 64'd0;
-      minstret_r  <= 64'd0;
+      cap_base <= 32'd0; cap_len <= 32'hFFFF_FFFF; cap_end <= 33'h0_FFFF_FFFF;   // all of memory
+      cap_fault_addr <= 32'd0;
+      mst_mie <= 1'b0; mst_mpie <= 1'b0; mie_r <= '0; mtvec_r <= '0; mscratch_r <= '0;
+      mepc_r <= '0; mcause_r <= '0; mtval_r <= '0; mcycle_r <= '0; minstret_r <= '0;
     end else begin
-      // ---- long-op completion: out-of-order writeback + clear scoreboard ----
-      if (lo_complete) begin
-        if (lo_rd != 5'd0) shadow_regs[lo_rd] <= lo_wb_val;
-        sb_busy[lo_rd] <= 1'b0;
-        lo_inflight    <= 1'b0;
+      if (x_commit && is_bsetbnd) begin
+        cap_base <= op1; cap_len <= op2; cap_end <= {1'b0, op1} + {1'b0, op2};
       end
-
-      // ---- long-op launch: set scoreboard busy, capture metadata ----
-      if (lo_launch) begin
-        lo_inflight <= 1'b1;
-        lo_rd       <= rd;
-        lo_pc       <= de_pc;
-        lo_instr    <= de_instr;
-        lo_is_bmac  <= is_bmac;
-        lo_acc      <= is_bmac ? rd_old : 32'd0;
-        if (rd != 5'd0) sb_busy[rd] <= 1'b1;
-      end
-
-      // ---- capability install (BSETBND) — single-cycle, in-order ----
-      if (de_commits && is_bsetbnd) begin
-        cap_base  <= op_rs1;
-        cap_len   <= op_rs2;
-        cap_valid <= 1'b1;
-      end
-
-      // ---- capability fault bookkeeping ----
-      if (fault_redirect) begin
-        cap_fault_addr   <= mem_eaddr;
-        cap_fault_sticky <= 1'b1;
-      end
-
-      // ---- Zicsr : counters, CSR writes, trap entry / MRET ----
-      // A CSR write to minstret/minstreth suppresses that instruction's own
-      // increment, so the value written is the value the next instruction
-      // reads (Privileged spec, Zicntr/minstret).
+      if (cap_fault_o) cap_fault_addr <= ls_addr;
       mcycle_r <= mcycle_r + 64'd1;
-      if ((de_commits || lo_complete) && !csr_wr_instret)
+      // Counted when an instruction leaves X (it can no longer be cancelled), so a read of
+      // minstret sees every older instruction, including a divide still running. Writing
+      // the counter suppresses the write's own increment.
+      if (x_commit && !(csr_we && (csr_num == CSR_MINSTRET || csr_num == CSR_MINSTRETH)))
         minstret_r <= minstret_r + 64'd1;
-
-      if (de_commits && is_csr && csr_wen) begin
-        unique case (csr_addr)
+      if (x_go && x_exc && !x_capv) begin
+        mepc_r <= x_pc; mcause_r <= {28'd0, exc_cause}; mtval_r <= exc_tval;
+        mst_mpie <= mst_mie; mst_mie <= 1'b0;
+      end else if (x_commit && is_mret) begin
+        mst_mie <= mst_mpie; mst_mpie <= 1'b1;
+      end else if (csr_we) begin
+        unique case (csr_num)
           CSR_MSTATUS  : begin mst_mie <= csr_wdata[3]; mst_mpie <= csr_wdata[7]; end
-          CSR_MIE      : mie_r      <= csr_wdata;
-          CSR_MTVEC    : mtvec_r    <= {csr_wdata[XLEN-1:2], 2'b00};  // direct mode
-          CSR_MSCRATCH : mscratch_r <= csr_wdata;
-          CSR_MEPC     : mepc_r     <= {csr_wdata[XLEN-1:2], 2'b00};  // IALIGN=32
-          CSR_MCAUSE   : mcause_r   <= csr_wdata;
-          CSR_MTVAL    : mtval_r    <= csr_wdata;
-          CSR_MCYCLE   : mcycle_r[31:0]     <= csr_wdata;
-          CSR_MCYCLEH  : mcycle_r[63:32]    <= csr_wdata;
-          CSR_MINSTRET : minstret_r[31:0]   <= csr_wdata;
-          CSR_MINSTRETH: minstret_r[63:32]  <= csr_wdata;
-          default: ;   // read-only or WARL-ignored (misa, mip, mhartid, ...)
+          CSR_MIE      : mie_r             <= csr_wdata;
+          CSR_MTVEC    : mtvec_r           <= {csr_wdata[XLEN-1:2], 2'b00};
+          CSR_MSCRATCH : mscratch_r        <= csr_wdata;
+          CSR_MEPC     : mepc_r            <= {csr_wdata[XLEN-1:2], 2'b00};
+          CSR_MCAUSE   : mcause_r          <= csr_wdata;
+          CSR_MTVAL    : mtval_r           <= csr_wdata;
+          CSR_MCYCLE   : mcycle_r[31:0]    <= csr_wdata;
+          CSR_MCYCLEH  : mcycle_r[63:32]   <= csr_wdata;
+          CSR_MINSTRET : minstret_r[31:0]  <= csr_wdata;
+          CSR_MINSTRETH: minstret_r[63:32] <= csr_wdata;
+          default: ;
         endcase
       end
-
-      if (trap_taken) begin
-        mepc_r   <= de_pc;
-        mcause_r <= exc_cause;
-        mtval_r  <= exc_tval;
-        mst_mpie <= mst_mie;
-        mst_mie  <= 1'b0;
-      end else if (de_commits && is_mret) begin
-        mst_mie  <= mst_mpie;
-        mst_mpie <= 1'b1;
-      end
-
-      // ---- default: no in-order WB next cycle ----
-      wb_valid <= 1'b0;
-      wb_rd_we <= 1'b0;
-
-      // ---- in-order WB latch (single-cycle ops) ----
-      if (de_commits) begin
-        wb_valid <= 1'b1;
-        wb_pc    <= de_pc;
-        wb_instr <= de_instr;
-        wb_rd    <= rd;
-        wb_rd_we <= wr_rd;
-        wb_val   <= de_result;
-        if (wr_rd && (rd != 5'd0)) shadow_regs[rd] <= de_result;
-      end
-
-      // ---- fetch advance ----
-      if (!de_stall) begin
-        if (de_redirect) begin
-          pc       <= de_target;
-          de_valid <= 1'b0;
-          de_pc    <= de_target;
-          de_instr <= 32'h0000_0013;
-          de_pred  <= 1'b0;
-        end else begin
-          de_valid <= 1'b1;
-          de_pc    <= pc;
-          de_instr <= imem_rdata;
-          pc       <= f_pred ? f_pred_target : pc + 32'd4;
-          de_pred        <= f_pred;
-          de_pred_target <= f_pred_target;
-          if (f_call)     begin ras[ras_sp] <= pc + 32'd4; ras_sp <= ras_sp + 2'd1; end
-          else if (f_ret) ras_sp <= ras_sp - 2'd1;
-        end
-      end
-      // else: de_stall -> hold front end (pc, de_pc, de_instr, de_valid)
     end
   end
+  wire [XLEN-1:0] trap_target = x_capv ? TRAP_VECTOR : mtvec_r;
+  wire [XLEN-1:0] mret_target = mepc_r;
+  wire            x_kill      = x_exc || x_capv;
+
+  // ==========================================================================
+  // X : redirect, applied from a register one cycle later
+  // ==========================================================================
+  wire rdr_d = x_go && (x_kill || is_mret || is_fencei || x_mispred);
+  logic            dbg_resume;
+  logic [XLEN-1:0] dpc;
+  always_ff @(posedge clk) begin
+    if (rst) rdr_q <= 1'b0;
+    else     rdr_q <= rdr_d || dbg_resume;
+    rdr_tgt_q <= dbg_resume ? dpc :
+                 x_kill     ? trap_target :
+                 is_mret    ? mret_target :
+                 x_taken    ? x_target : x_seq;
+  end
+
+  wire x_link  = (rd == 5'd1) || (rd == 5'd5);
+  wire x_rlink = (rs1 == 5'd1) || (rs1 == 5'd5);
+  assign upd_en     = x_commit && is_cti;
+  assign upd_cond   = is_branch;
+  assign upd_taken  = x_taken;
+  assign upd_call   = !is_branch && x_link;
+  assign upd_ret    = is_jalr && x_rlink && !x_link;
+  assign upd_target = x_target;
+
+  // ==========================================================================
+  // X : result, multiplier partial products
+  // ==========================================================================
+  logic [XLEN-1:0] x_res;
+  always_comb begin
+    if      (is_jal || is_jalr) x_res = x_seq;
+    else if (is_csr)            x_res = csr_rdata;
+    else if (is_load || is_store) x_res = ls_addr;             // W needs the byte offset
+    else if (is_bsetbnd)        x_res = cap_base;
+    else if (is_bchkb)          x_res = {31'd0, chk_ok};
+    else                        x_res = alu_y;
+  end
+
+  wire mul_lowop = is_bmac;
+  wire               mul_sa = !mul_lowop && (funct3[1:0] == 2'b01 || funct3[1:0] == 2'b10);
+  wire               mul_sb = !mul_lowop && (funct3[1:0] == 2'b01);
+  wire signed [16:0] mul_ah = {mul_sa & op1[31], op1[31:16]};
+  wire signed [16:0] mul_bh = {mul_sb & op2[31], op2[31:16]};
+  wire signed [16:0] mul_al = {1'b0, op1[15:0]};
+  wire signed [16:0] mul_bl = {1'b0, op2[15:0]};
+  (* use_dsp = "yes" *) logic signed [33:0] mul_ll, mul_lh, mul_hl, mul_hh;
+  always_ff @(posedge clk) if (!w_busy) begin
+    mul_ll <= mul_al * mul_bl; mul_lh <= mul_al * mul_bh;
+    mul_hl <= mul_ah * mul_bl; mul_hh <= mul_ah * mul_bh;
+  end
+  wire signed [34:0] mul_mid = mul_lh + mul_hl;
+  wire        [63:0] mul_p   = {mul_hh[31:0], mul_ll[31:0]} + {{13{mul_mid[34]}}, mul_mid, 16'b0};
+
+  // ==========================================================================
+  // X/W register
+  // ==========================================================================
+  logic [XLEN-1:0] w_pc, w_instr, w_opa, w_opb;
+  logic            w_late1, w_late2;
+  logic            w_load, w_mul, w_custom, w_mul_hi, w_unsigned;
+  logic [1:0]      w_width;
+  logic [2:0]      w_f3;
+  logic            w_f7b0;
+  logic            w_late3;
+  logic [XLEN-1:0] w_opc;
+  wire x_slow = is_load || is_mul ||
+                (is_custom && funct3 != 3'd1);
+
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      w_valid <= 1'b0; w_we <= 1'b0; w_slow <= 1'b0;
+    end else if (!w_busy) begin
+      w_valid    <= x_commit && !is_div;
+      w_we       <= wr_rd && legal && (rd != 5'd0) && !x_kill;
+      w_slow     <= x_slow;
+      w_rd       <= rd;
+      w_pc       <= x_pc;
+      w_instr    <= x_instr;
+      w_alu      <= x_res;
+      w_opa      <= op1;
+      w_opb      <= op2;
+      w_late1    <= m1;
+      w_late2    <= m2;
+      w_f3       <= funct3;
+      w_width    <= funct3[1:0];
+      w_unsigned <= funct3[2];
+      w_load     <= is_load;
+      w_mul      <= is_mul;
+      w_mul_hi   <= (funct3[1:0] != 2'b00);
+      w_custom   <= is_custom && legal;
+      w_f7b0     <= funct7[0];
+      w_late3    <= w_wr && (w_rd == rd);
+      w_opc      <= rf_rd3;
+    end
+  end
+
+  // Operands of units in W. If the previous instruction produced one, take it from the
+  // register that holds the last W result.
+  wire [XLEN-1:0] wa = w_late1 ? pw_val : w_opa;
+  wire [XLEN-1:0] wb = w_late2 ? pw_val : w_opb;
+  wire [XLEN-1:0] wc = w_late3 ? pw_val : w_opc;
+  always_ff @(posedge clk) if (!w_busy) pw_val <= w_val;
+
+  // ==========================================================================
+  // Data memory: X drives the address phase
+  // ==========================================================================
+  assign w_busy     = 1'b0;            // every access takes one beat
+  assign dmem_addr  = {ls_addr[XLEN-1:2], 2'b00};
+  assign dmem_re    = x_commit && is_load;
+  assign dmem_we    = x_commit && is_store;
+  assign dmem_be    = ((funct3[1:0] == 2'd0) ? 4'b0001 : (funct3[1:0] == 2'd1) ? 4'b0011 : 4'b1111) << ls_off;
+  assign dmem_wdata = op2 << {ls_off, 3'b000};
+
+  wire [31:0] ld_sh = dmem_rdata >> {w_alu[1:0], 3'b000};
+  wire [XLEN-1:0] ld_val = (w_width == 2'd0) ? {{24{!w_unsigned & ld_sh[7]}},  ld_sh[7:0]} :
+                           (w_width == 2'd1) ? {{16{!w_unsigned & ld_sh[15]}}, ld_sh[15:0]} : ld_sh;
+
+  // ==========================================================================
+  // W : custom units
+  // ==========================================================================
+  logic [XLEN-1:0] cu_val;
+  function automatic logic signed [31:0] s8(input logic [7:0] v); s8 = 32'(signed'(v)); endfunction
+  logic signed [15:0] pp [0:3];
+  always_comb for (int i = 0; i < 4; i++) pp[i] = $signed(wa[8*i +: 8]) * $signed(wb[8*i +: 8]);
+  wire [XLEN-1:0] bdot = 32'(pp[0]) + 32'(pp[1]) + 32'(pp[2]) + 32'(pp[3]);
+  wire [XLEN-1:0] bred = (wb[0] ? s8(wa[7:0])   : 32'sd0) + (wb[1] ? s8(wa[15:8])  : 32'sd0) +
+                         (wb[2] ? s8(wa[23:16]) : 32'sd0) + (wb[3] ? s8(wa[31:24]) : 32'sd0);
+  wire [XLEN-1:0] ssum = wa + wb;
+  wire            sovf = (wa[31] == wb[31]) && (ssum[31] != wa[31]);
+  wire [XLEN-1:0] bsat = sovf ? {wa[31], {31{!wa[31]}}} : ssum;
+  always_comb unique case (w_f3[1:0])
+    2'd0:    cu_val = w_f7b0 ? bsat : bdot;
+    2'd1:    cu_val = w_alu;                                    // BSETBND / BCHKB, done in X
+    2'd2:    cu_val = bred;
+    default: cu_val = wc + mul_p[31:0];                         // BMAC
+  endcase
+
+  // ==========================================================================
+  // W : writeback and retirement
+  // ==========================================================================
+  always_comb begin
+    if      (w_load)   w_val = ld_val;
+    else if (w_mul)    w_val = w_mul_hi ? mul_p[63:32] : mul_p[31:0];
+    else if (w_custom) w_val = cu_val;
+    else               w_val = w_alu;
+  end
+  wire w_done = w_valid && !w_busy;
+
+  assign rf_ra1 = rs1;
+  assign rf_we  = div_wb ? (div_rd != 5'd0) : w_wr;
+  assign rf_wa  = div_wb ? div_rd  : w_rd;
+  assign rf_wd  = div_wb ? div_val : w_val;
+  assign retire_valid  = w_valid || div_wb;
+  assign retire_pc     = div_wb ? div_pc    : w_pc;
+  assign retire_instr  = div_wb ? div_instr : w_instr;
+  assign retire_rd_we  = rf_we;
+  assign retire_rd     = rf_wa;
+  assign retire_rd_val = rf_wd;
+  // no debug support in this core
+  assign dbg_mode = 1'b0; assign dbg_freeze = 1'b0; assign dbg_resume = 1'b0; assign dpc = '0;
 endmodule

@@ -12,7 +12,7 @@
 
 </div>
 
-A compact **RV32IM** core written in SystemVerilog. Built around a high-IPC 3-stage pipeline with non-blocking out-of-order writeback for multi-cycle arithmetic, 3-SIPP-ES integrates hardware memory capability bounds checking and machine-mode privilege controls.
+A compact **RV32IM** core written in SystemVerilog. Built around a 3-stage pipeline with branch prediction and non-blocking out-of-order writeback for divides, 3-SIPP-ES integrates hardware memory capability bounds checking and machine-mode privilege controls.
 
 ---
 
@@ -21,18 +21,18 @@ A compact **RV32IM** core written in SystemVerilog. Built around a high-IPC 3-st
 | | |
 | :--- | :--- |
 | **ISA** | `RV32IM_Zicsr` + Capability Bounding Extension |
-| **Microarchitecture** | 3-stage in-order (`Fetch` → `Decode-Execute` → `Writeback`) with non-blocking WB tail |
+| **Microarchitecture** | 3-stage in-order (`F` → `X` → `W`; divides run beside the pipeline and write back out of order), 128-entry BTB + 256-entry gshare + 8-entry return stack |
 | **Memory Protection** | In-core capability bounding registers (`BSETBND` / `BCHKB`) with dedicated trap vector |
 | **Privilege Modes** | Machine (M) |
-| **Bus Interfaces** | Native Harvard IMEM/DRAM memory ports |
-| **Debug** | RISC-V Debug Module with DMI abstract commands |
+| **Bus Interfaces** | Native instruction and data ports for synchronous-read memory (address one cycle before data); no wait states, no AXI/AHB bridge |
+| **Debug** | None |
 | **Target FPGA** | Digilent Arty A7-100T |
 
 ---
 
 ## Features
 
-- **3-Stage Pipelined Execution:** Single-issue in-order `IF → DE → WB` with a non-blocking out-of-order writeback tail for multi-cycle arithmetic
+- **3-Stage Pipelined Execution:** Single-issue in-order `F → X → W`; multiplies are pipelined, divides complete out of order beside the pipeline
 - **Full Standard Extension Coverage:** Complete support for `I` (base integer), `M` (hardware multiply/divide), and `Zicsr` (CSR access)
 - **In-Core Capability Engine:** Hardware capability unit enforcing base and bound addresses (`cap_base`, `cap_len`, `cap_valid`); illegal references trap immediately before accessing memory
 - **Privilege & Traps:** Full machine-mode CSRs (`mstatus`, `misa`, `mie`, `mtvec`, `mscratch`, `mepc`, `mcause`, `mtval`, `mip`, `mcycle`, `minstret`), `ECALL`, `EBREAK`, and `MRET`
@@ -41,6 +41,9 @@ A compact **RV32IM** core written in SystemVerilog. Built around a high-IPC 3-st
 ---
 
 ## Resource Utilization
+
+> Measured on the RTL **before** the synchronous-memory rework (falling-edge block RAM,
+> pipeline and predictor as of 26 December 2026). The current RTL has not been measured on the board yet.
 
 Synthesized and implemented using **AMD Vivado 2023.2** targeting the **Arty A7-100T** (`xc7a100tcsg324-1`) evaluation board.
 
@@ -52,7 +55,10 @@ Synthesized and implemented using **AMD Vivado 2023.2** targeting the **Arty A7-
 
 ## Benchmark Metrics
 
-Measured on a Digilent Arty A7-100T at 32 MHz.
+> Measured on the RTL **before** the synchronous-memory rework (falling-edge block RAM,
+> pipeline and predictor as of 26 December 2026). The current RTL has not been measured on the board yet.
+
+Measured on a Digilent Arty A7-100T. CoreMark was also run at 40 MHz: 152.3 CoreMark with +0.053 ns setup slack.
 
 | Benchmark | Per MHz | At 32 MHz |
 | :--- | :--- | :--- |
@@ -72,7 +78,7 @@ Detailed results: **[tests.md](tests.md)**
 | Tool | Version | Purpose |
 | :--- | :--- | :--- |
 | **Verilator** | 5.018 or later | Cycle-accurate RTL simulation |
-| **Python** | 3.10 or later | Test-program builders and co-simulation |
+| **Python** | 3.10 or later | Hex image conversion |
 | **RISC-V GCC** | 13.0 or later (`riscv-none-elf-*` or `riscv64-unknown-elf-*`) | Compiling firmware and test programs |
 | **Vivado** | 2023.2 *(optional)* | FPGA synthesis and implementation for Digilent Arty A7-100T (xc7a100tcsg324-1) |
 
@@ -89,6 +95,7 @@ A single top-level **Makefile** covers the most common workflows. For fine-grain
 ```bash
 make              # compile RTL + run self-checking smoke test
 make edge         # run capability boundary edge tests
+make directed     # directed tests for bugs found by random co-simulation
 make test         # full regression battery checked against tests/expected.txt
 make clean        # remove simulation and build artifacts
 make help         # list all targets
@@ -98,6 +105,7 @@ make help         # list all targets
 
 ```bash
 ./build.sh            # smoke test: ALU, mul/div, CSRs, capability access
+./run_directed.sh     # directed tests for bugs found by random co-simulation
 ./build_edge.sh       # capability boundary edge cases and trap firing
 ./run_tests.sh        # full regression battery checked against tests/expected.txt
 ./build.sh clean      # remove simulation build artifacts
@@ -119,7 +127,10 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 ├── run_tests.sh                regression runner (checks against tests/expected.txt)
 ├── tests.md                    comprehensive verification & test report
 ├── rtl/
-│   ├── three_sipp_es_core.sv   3-stage pipeline, capability logic, CSRs
+│   ├── three_sipp_fetch.sv     fetch, branch prediction, compressed-instruction alignment
+│   ├── three_sipp_div.sv       iterative divider
+│   ├── three_sipp_alu.sv       RV32I ALU
+│   ├── three_sipp_es_core.sv   pipeline, custom instructions, CSRs
 │   └── three_sipp_es_soc.sv    minimal SoC wrapper (IMEM, DRAM, tohost)
 ├── shared/
 │   └── three_sipp_esr/rtl/     shared leaf cells (ALU, MulDiv, ImmGen, Pkg)

@@ -5,7 +5,7 @@
 SHELL := /usr/bin/env bash
 PYTHON ?= python3
 
-.PHONY: all sim edge test clean help
+.PHONY: all sim edge test clean help directed
 
 all: sim
 
@@ -29,3 +29,6 @@ help:
 	@echo "  make edge       - Run capability boundary edge tests in Verilator"
 	@echo "  make test       - Run regression test runner against tests/expected.txt"
 	@echo "  make clean      - Remove build and simulation artifacts"
+
+directed:
+	bash run_directed.sh

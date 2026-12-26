@@ -11,6 +11,7 @@ SECTIONS {
         *(.text.init)
         *(.text .text.*)
         *(.rodata .rodata.*)
+        *(.srodata .srodata.*)
     } > imem
 
     .data : {

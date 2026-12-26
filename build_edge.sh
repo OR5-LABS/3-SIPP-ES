@@ -31,11 +31,11 @@ G=shared/three_sipp_esr/rtl
 R=rtl
 CELLS=(
   "$G/three_sipp_esr_pkg.sv"
-  "$G/three_sipp_esr_alu.sv"
-  "$G/three_sipp_esr_muldiv.sv"
+  "$G/three_sipp_esr_regfile.sv"
+  "$G/three_sipp_esr_rvc.sv"
   "$G/three_sipp_esr_immgen.sv"
 )
-CORE=( "$R/three_sipp_es_core.sv" "$R/three_sipp_es_soc.sv" )
+CORE=( "$R/three_sipp_fetch.sv" "$R/three_sipp_div.sv" "$R/three_sipp_alu.sv" "$R/three_sipp_es_core.sv" "$R/three_sipp_es_soc.sv" )
 
 mkdir -p sim programs/build
 

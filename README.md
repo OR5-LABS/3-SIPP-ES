@@ -42,32 +42,25 @@ A compact **RV32IM** core written in SystemVerilog. Built around a 3-stage pipel
 
 ## Resource Utilization
 
-> Measured on the RTL **before** the synchronous-memory rework (falling-edge block RAM,
-> pipeline and predictor as of 26 December 2026). The current RTL has not been measured on the board yet.
+Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-1`, slowest speed grade) at 75 MHz, timing met (WNS +0.029 ns, WHS +0.069 ns).
 
-Synthesized and implemented using **AMD Vivado 2023.2** targeting the **Arty A7-100T** (`xc7a100tcsg324-1`) evaluation board.
-
-| Configuration | LUTs | BRAM | DSP |
-| :--- | :---: | :---: | :---: |
-| **Default** (`RV32IM_Zicsr` + Capability, M-mode) | 5,102 | 0 | 12 |
+| Configuration | LUTs | Registers | BRAM | DSP |
+| :--- | :---: | :---: | :---: | :---: |
+| **Core** (`RV32IM_Zicsr` + capability, M-mode) | 3,313 | 1,134 | 0 | 4 |
+| Whole benchmark design (core, 96 KB RAM, UART) | 3,368 | 1,269 | 24 | 4 |
 
 ---
 
 ## Benchmark Metrics
 
-> Measured on the RTL **before** the synchronous-memory rework (falling-edge block RAM,
-> pipeline and predictor as of 26 December 2026). The current RTL has not been measured on the board yet.
+Measured on a Digilent Arty A7-100T at 75 MHz (RTL commit `6c0226b`), code and data in on-chip block RAM, GCC 14.2.0.
 
-Measured on a Digilent Arty A7-100T. CoreMark was also run at 40 MHz: 152.3 CoreMark with +0.053 ns setup slack.
+| Benchmark | Per MHz | At 75 MHz | Previous RTL, at 32 MHz |
+| :--- | :---: | :---: | :---: |
+| **CoreMark 1.0**, `rv32im` | **3.727 CoreMark/MHz** | 279.5 CoreMark | 3.808 (121.9) |
+| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.699 DMIPS/MHz** | 127.4 DMIPS | 1.688 (54.0) |
 
-| Benchmark | Per MHz | At 32 MHz |
-| :--- | :--- | :--- |
-| **CoreMark 1.0** (1408 iterations) | **3.808 CoreMark/MHz** | 121.9 CoreMark |
-| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.688 DMIPS/MHz** | 54.0 DMIPS |
-
-Toolchain: GCC 14.2.0.
-
-Code and data run from on-chip block RAM. To reproduce, see [fpga/arty_bench/](fpga/arty_bench/).
+CoreMark ran 3,750 iterations (13.4 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Compiler flags are in tests.md; scores built with other flags or memory systems are not directly comparable.
 
 Detailed results: **[tests.md](tests.md)**
 

@@ -2,11 +2,11 @@
 
 **Core Identity:** 3-SIPP-ES — 3-Stage In-Order RV32IM Core with Hardware Capability Security  
 **Target Architecture:** `RV32IM + Zicsr + custom-0 capability/MAC extensions` (no C, no A, no F/D; M-mode only, no PMP)  
-**Pipeline Microarchitecture:** 3-stage single-issue in-order pipeline (IF, DE = decode+execute, WB) with a scoreboarded out-of-order writeback tail for mul/div/BMAC and in-core capability bounds checking  
+**Pipeline Microarchitecture:** 3-stage single-issue in-order pipeline: F (fetch, branch prediction), X (decode, registers, ALU, branches, memory address), W (load data, multiply sum, custom units, writeback); divides write back out of order  
 **Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
 **Verification References:** `riscv-tests`, `riscv-arch-test` v2.7.4 (results only)  
 **Verification Harness:** Automated deterministic regression via `./run_tests.sh` (tracked in `tests/expected.txt`)  
-**Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, `riscv-arch-test`, with CoreMark and Dhrystone measured on the Arty A7-100T FPGA)  
+**Status:** the current RTL (synchronous memory) passes all regression targets, random co-simulation and the applicable upstream `riscv-tests` in simulation. `riscv-arch-test` and the FPGA measurements below are from the previous RTL and have not been repeated.  
 
 ---
 
@@ -15,8 +15,9 @@
 | Verification Domain | Testing Requirement | Methodology / Tool | Pass / Fail Criteria | Verification Status |
 | :--- | :--- | :--- | :--- | :---: |
 | **Microarchitecture** | Exact instruction decode and execution without illegal traps on valid instructions; trap `mcause=2` on unsupported opcodes. | Verilator RTL simulation | Zero pipeline bubbles on bypassable paths; deterministic retirement across all states; zero structural deadlocks. | **PASS** |
-| **Instruction Latency** | Cycle latency must equal specified pipeline budget (+/- 0.00 cyc variance under 0-wait memory). | Cycle-accurate RTL trace inspection | Integer ALU=1 cyc, RAW chain bypassed=1 cyc, Branches=1 cyc (not taken), Loads=1 cyc. | **PASS** |
+| **Instruction Latency** | Cycle counts as listed in section 5. | Derived from the RTL and simulated benchmark cycle counts | n/a | **DOCUMENTED** |
 | **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Upstream `riscv-tests` and `riscv-arch-test` v2.7.4 results (recorded) | Every executed test passes against the upstream reference signature (arch-test) or writes `1` to `tohost` (riscv-tests); skips and failures are listed in §3. | **PASS** |
+| **Random Co-Simulation** | Same instruction stream, register writes and stores as an independent instruction-set model. | Random programs in lockstep, including traps, self-modifying code with `FENCE.I`, and the custom instructions; the harness is not in this repository | No mismatch over at least 2.1 million instructions | **PASS** |
 | **RVFI Trace Check** | Retirement trace in RVFI format. | None: this core has no RVFI port. Its retire trace is checked by random co-simulation instead. | n/a | **NOT IMPLEMENTED** |
 | **In-System Run-Control** | Halt, resume and register access from a debugger. | None: this core has no debug port. | n/a | **NOT IMPLEMENTED** |
 | **Negative Controls & Fault Injection** | Engineered faults and negative controls must be detected and trapped reliably without silent data corruption. | Directed fault injection testbenches | Each negative control is detected (corrupted test fails; protection violations trap with the expected `mcause`). | **PASS** |

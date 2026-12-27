@@ -1,0 +1,34 @@
+Certification tests, 3-SIPP-ES
+RTL: commit 26d79f6, hash c3e0e35b24fbc8e6
+Suite: riscv-arch-test ff048d2, expected values from the Sail RISC-V model 0.17.1
+Compiler: xPack riscv-none-elf-gcc 15.2.0-1. Simulator: Verilator 5.036
+
+Declared: RV32IM (with Zmmul), Zicsr, Zifencei, Zicntr without the time CSR, machine mode only,
+direct trap vectors. Misaligned loads, stores and jump targets trap. mcountinhibit reads as zero.
+There are no interrupt inputs, no A or C extension, no physical memory protection and no extra
+performance counters.
+
+priv/Exceptions              4/4
+priv/Interrupts              12/12
+priv/Sm                      29/29
+rv32i/I                      39/39
+rv32i/M                      8/8
+rv32i/Zicntr                 2/2
+rv32i/Zicsr                  6/6
+rv32i/Zifencei               1/1
+rv32i/Zmmul                  4/4
+TOTAL 105/105 passed
+
+Selection checked: 105 selected, compiled and run; no vector (V, Zv*) test is among them.
+
+What the count does not cover:
+- Interrupts: the core has no interrupt inputs, so the 12 Interrupts tests cannot take one. They
+  show nothing about interrupts.
+- The capability bounds and the custom-0 instructions have no tests in this suite. A capability
+  violation is not a standard trap: it jumps to TRAP_VECTOR and leaves the trap CSRs alone. After
+  reset the capability covers all memory except the last byte, so by design an access that touches
+  address 0xFFFFFFFF is refused.
+
+Controls, on modified copies of the RTL that are not part of this repository:
+  misaligned store reports the load cause     104/105 (Exceptions_Sm fails)
+  misaligned jump target not detected         104/105 (Exceptions_Sm fails)

@@ -61,6 +61,10 @@ Tests skipped by the test harness represent documented microarchitectural design
 
 ---
 
+### Certification tests (riscv-arch-test `ff048d2`, Sail 0.17.1)
+
+RTL commit `26d79f6`, simulation: **105 of 105 pass**. The core has no interrupt inputs, so the 12 interrupt tests among them show nothing about interrupts, and the suite has no tests for the capability bounds or the custom instructions. Details: [verif/results/certification_26d79f6.txt](verif/results/certification_26d79f6.txt).
+
 ### riscv-arch-test (v2.7.4)
 
 Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite), run on the RTL in simulation. Suites run: I, M, privilege, Zifencei.

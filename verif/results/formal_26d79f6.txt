@@ -20,7 +20,7 @@ capability fault, which riscv-formal does not model. Everything else, including 
 earlier instructions, is included.
 
 Not covered: the arithmetic of multiply and divide; CSR contents; the custom-0 instructions; the
-capability check itself; the compact configuration (COMPACT=1).
+capability check itself; the compact configuration (COMPACT=1): see formal_compact.txt.
 
 Two divides in a row, the second at the checked cycle, are reachable at this depth.
 Harness: 5-SIPP-ESR repository, verif/formal.

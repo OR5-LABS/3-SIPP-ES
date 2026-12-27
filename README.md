@@ -42,11 +42,9 @@
 
 ## Features
 
-- **3-Stage Pipelined Execution:** Single-issue in-order `F → X → W`; multiplies are pipelined, divides complete out of order beside the pipeline
-- **Standard extensions:** `I` (base integer), `M` (hardware multiply/divide), and `Zicsr` (CSR access)
-- **In-Core Capability Engine:** Hardware capability unit enforcing base and bound addresses (`cap_base`, `cap_len`); illegal references trap immediately before accessing memory
-- **Privilege & Traps:** Full machine-mode CSRs (`mstatus`, `misa`, `mie`, `mtvec`, `mscratch`, `mepc`, `mcause`, `mtval`, `mip`, `mcycle`, `minstret`), `ECALL`, `EBREAK`, and `MRET`
-- **Clean Synthesizable RTL:** Pure SystemVerilog with no proprietary IP, simulated with Verilator and run on the Digilent Arty A7-100T
+- **Checked before the access:** a reference outside `cap_base` and `cap_len` traps before it reaches memory
+- **Machine-mode CSRs:** `mstatus`, `misa`, `mie`, `mtvec`, `mscratch`, `mepc`, `mcause`, `mtval`, `mip`, `mcycle`, `minstret`; `ECALL`, `EBREAK` and `MRET`
+- **Plain SystemVerilog** without proprietary IP
 
 ---
 
@@ -75,7 +73,7 @@ Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg
 | DSP blocks | 4 | 8 |
 | Block RAM | 0 | 0 |
 
-The compact configuration has its own guide: [docs/compact.md](docs/compact.md). 
+The compact configuration has its own guide: [docs/compact.md](docs/compact.md).
 
 ---
 
@@ -101,28 +99,13 @@ The full test report, with the versions, configurations and logs behind each res
 | **Verilator** | 5.018 or later | Cycle-accurate RTL simulation |
 | **Python** | 3.10 or later | Hex image conversion |
 | **RISC-V GCC** | 13.0 or later (`riscv-none-elf-*` or `riscv64-unknown-elf-*`) | Compiling firmware and test programs |
-| **Vivado** | 2023.2 *(optional)* | FPGA synthesis and implementation for Digilent Arty A7-100T (xc7a100tcsg324-1) |
+| **Vivado** | 2023.2 *(optional)* | FPGA builds |
 
 Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 
 ---
 
 ## Build & Test
-
-A single top-level **Makefile** covers the most common workflows. For fine-grained control every action is also available directly through the shell runners.
-
-### Makefile targets
-
-```bash
-make              # compile RTL + run self-checking smoke test
-make edge         # run capability boundary edge tests
-make directed     # directed tests for bugs found by random co-simulation
-make test         # full regression battery checked against tests/expected.txt
-make clean        # remove simulation and build artifacts
-make help         # list all targets
-```
-
-### All shell actions
 
 ```bash
 ./build.sh            # smoke test: ALU, mul/div, CSRs, capability access
@@ -132,9 +115,9 @@ make help         # list all targets
 ./build.sh clean      # remove simulation build artifacts
 ```
 
-Every action exits non-zero if the testbench reports `FAIL`, `TIMEOUT`, `MISMATCH`, or does not print its `PASS` verdict.
+`make` runs the smoke test; `make help` lists the shortcuts for the other scripts.
 
-For in depth results and per-test details: **[tests.md](tests.md)**.
+Every script exits non-zero unless the test prints its `PASS` verdict.
 
 ---
 
@@ -142,11 +125,6 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 
 ```
 3-SIPP-ES/
-├── Makefile                    top-level build & test entry point
-├── build.sh                    Verilator smoke build & test driver
-├── build_edge.sh               capability edge test runner
-├── run_tests.sh                regression runner (checks against tests/expected.txt)
-├── tests.md                    verification and test report
 ├── rtl/
 │   ├── three_sipp_fetch.sv     fetch, branch prediction, compressed-instruction alignment
 │   ├── three_sipp_div.sv       iterative divider

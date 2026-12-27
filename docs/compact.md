@@ -7,9 +7,10 @@ Part of the saving moves logic into DSP blocks: compact uses 8 of them, the defa
 | | Default | Compact |
 |---|---|---|
 | Core LUTs, synthesis | 3,691 | **2,811** (-24%) |
+| Core LUTs, quick place and route | - | **2,807** |
 | Core flip-flops, synthesis | 1,545 | 1,271 |
 | DSP blocks | 4 | 8 |
-| Fmax, quick place and route, Arty A7-100T (-1) | 102.7 MHz | not finished yet |
+| Fmax, quick place and route, Arty A7-100T (-1) | 102.7 MHz | 110.4 MHz |
 | Dhrystone, simulation | 1.719 DMIPS/MHz | 1.704 DMIPS/MHz |
 | CoreMark, simulation | 3.734 CoreMark/MHz | 3.734 CoreMark/MHz |
 

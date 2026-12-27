@@ -36,7 +36,7 @@ A compact **RV32IM** core written in SystemVerilog. Built around a 3-stage pipel
 - **Full Standard Extension Coverage:** Complete support for `I` (base integer), `M` (hardware multiply/divide), and `Zicsr` (CSR access)
 - **In-Core Capability Engine:** Hardware capability unit enforcing base and bound addresses (`cap_base`, `cap_len`); illegal references trap immediately before accessing memory
 - **Privilege & Traps:** Full machine-mode CSRs (`mstatus`, `misa`, `mie`, `mtvec`, `mscratch`, `mepc`, `mcause`, `mtval`, `mip`, `mcycle`, `minstret`), `ECALL`, `EBREAK`, and `MRET`
-- **Clean Synthesizable RTL:** Pure SystemVerilog with no proprietary IP, simulated with Verilator; the previous RTL ran on the Digilent Arty A7-100T
+- **Clean Synthesizable RTL:** Pure SystemVerilog with no proprietary IP, simulated with Verilator and run on the Digilent Arty A7-100T
 
 ---
 

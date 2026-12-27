@@ -4,9 +4,9 @@
 **Target Architecture:** `RV32IM + Zicsr + custom-0 capability/MAC extensions` (no C, no A, no F/D; M-mode only, no PMP)  
 **Pipeline Microarchitecture:** 3-stage single-issue in-order pipeline: F (fetch, branch prediction), X (decode, registers, ALU, branches, memory address), W (load data, multiply sum, custom units, writeback); divides write back out of order  
 **Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
-**Verification References:** `riscv-tests`, `riscv-arch-test` v2.7.4 (results only)  
+**Verification References:** `riscv-tests` (`d11abcf`), RISC-V certification tests (`riscv-arch-test` `ff048d2`, Sail 0.17.1), random lockstep against an instruction-set model  
 **Verification Harness:** Automated deterministic regression via `./run_tests.sh` (tracked in `tests/expected.txt`)  
-**Status:** the current RTL (synchronous memory) passes all regression targets, random co-simulation and the applicable upstream `riscv-tests` in simulation. The current certification tests also pass (commit `26d79f6`). The older `riscv-arch-test` v2.7.4 tables are from previous RTL. The FPGA measurements below are from the current RTL (`26d79f6`).  
+**Status:** RTL commit `26d79f6` passes all regression scripts, 105 of 105 applicable certification tests, 2 million instructions of random lockstep and 64 of 67 upstream `riscv-tests` in simulation (the others need features this core does not have, see section 3), and CoreMark and Dhrystone on the board at 105 MHz.  
 
 ---
 
@@ -16,7 +16,7 @@
 | :--- | :--- | :--- | :--- | :---: |
 | **Microarchitecture** | Exact instruction decode and execution without illegal traps on valid instructions; trap `mcause=2` on unsupported opcodes. | Verilator RTL simulation | Zero pipeline bubbles on bypassable paths; deterministic retirement across all states; zero structural deadlocks. | **PASS** |
 | **Instruction Latency** | Cycle counts as listed in section 5. | Derived from the RTL and simulated benchmark cycle counts | n/a | **DOCUMENTED** |
-| **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Upstream `riscv-tests` and `riscv-arch-test` v2.7.4 results (recorded) | Every executed test passes against the upstream reference signature (arch-test) or writes `1` to `tohost` (riscv-tests); skips and failures are listed in §3. | **PASS** |
+| **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Upstream `riscv-tests` and the current RISC-V certification tests | Every executed test passes against the upstream reference signature (arch-test) or writes `1` to `tohost` (riscv-tests); skips and failures are listed in §3. | **PASS** |
 | **Random Co-Simulation** | Same instruction stream, register writes and stores as an independent instruction-set model. | Random programs in lockstep, including traps, self-modifying code with `FENCE.I`, and the custom instructions; the harness is not in this repository | No mismatch over at least 2.1 million instructions | **PASS** |
 | **RVFI Trace Check** | Retirement trace in RVFI format. | None: this core has no RVFI port. Its retire trace is checked by random co-simulation instead. | n/a | **NOT IMPLEMENTED** |
 | **In-System Run-Control** | Halt, resume and register access from a debugger. | None: this core has no debug port. | n/a | **NOT IMPLEMENTED** |
@@ -40,52 +40,9 @@ The core repository includes an automated regression harness (`./run_tests.sh`) 
 
 **Current RTL** (synchronous memory), upstream `riscv-tests` commit `d11abcf` in Verilator: 64 of 67 pass. The other three need features this core does not have: `rv32ui/ma_data` (misaligned hardware accesses), `rv32mi/breakpoint` (triggers), `rv32mi/pmpaddr` (PMP).
 
-The tables below, including `riscv-arch-test`, were recorded on the RTL before the synchronous-memory rework and have not been repeated.
-
-The core is verified against the upstream RISC-V compliance test suites adapted for bare-metal simulation. Every executed test is required to write `1` to the `tohost` register upon successful completion without pipeline exceptions:
-
-| Suite / Category | Tests Executed | Tests Passed | Tests Failed | Tests Skipped | Pass Rate (Executed) | Overall Verdict |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Upstream `riscv-tests` Compliance** | **62** | **62** | **0** | **4** | **100.0%** | **PASS** |
-
-### Architectural Justification of Excluded / Skipped Tests
-
-Tests skipped by the test harness represent documented microarchitectural design boundaries (e.g., Harvard read-only instruction memory, omitting unprivileged CSRs on microcontrollers, or hardware handling of misaligned accesses) rather than test failures:
-
-| Test Name | Reason for Exclusion / Architectural Profile Scope |
-| :--- | :--- |
-| `rv32ui/fence_i` | does not assemble for this core's ISA string (rv32im_zicsr): fence.i needs Zifencei, and the test also patches its own code, which the SoC IMEM cannot do -- it has no data-side write port |
-| `rv32ui/ma_data` | needs misaligned load/store in hardware or a trap-and-emulate handler; 3-SIPP-ES raises load/store-address-misaligned exceptions instead, as the rv32mi ma_addr and *-misaligned tests check |
-| `rv32mi/breakpoint` | needs the Sdtrig debug triggers (tselect/tdata1/tdata2); 3-SIPP-ES implements no debug trigger module |
-| `rv32mi/pmpaddr` | needs the PMP CSRs (pmpcfg0/pmpaddr0..); 3-SIPP-ES has no PMP -- its memory protection is the in-core capability register, covered by the smoke and edge regression targets |
-
----
-
 ### Certification tests (riscv-arch-test `ff048d2`, Sail 0.17.1)
 
 RTL commit `26d79f6`, simulation: **105 of 105 pass**. The core has no interrupt inputs, so the 12 interrupt tests among them show nothing about interrupts, and the suite has no tests for the capability bounds or the custom instructions. Details: [verif/results/certification_26d79f6.txt](verif/results/certification_26d79f6.txt).
-
-### riscv-arch-test (v2.7.4)
-
-Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite), run on the RTL in simulation. Suites run: I, M, privilege, Zifencei.
-
-| Suite | Executed | Passed | Failed | Skipped |
-| :--- | :---: | :---: | :---: | :---: |
-| I | 38 | 38 | 0 | 0 |
-| M | 8 | 8 | 0 | 0 |
-| privilege | 8 | 8 | 0 | 8 |
-| Zifencei | 1 | 1 | 0 | 0 |
-| **Total** | **55** | **55** | **0** | **8** |
-
-**Skipped tests** (each skip is genuine and listed in the runner output):
-
-- `privilege/misalign-{beq,bne,blt,bge,bltu,bgeu,jal}-01` and `misalign2-jalr-01`: the upstream references encode the case of a core with C, where a 2-byte-aligned target does not trap. This core has no C and traps correctly (`mcause = 0`); v2.7.4 has no reference for that case.
-
-**Not run:** C (the core has no compressed extension).
-
-**Not covered by this suite version:** A (atomics), B/Zb\*/Zcb and the custom extensions have no tests in riscv-arch-test v2.7.4 and are not covered by this suite version.
-
-- Misaligned loads/stores trap on this core, so the upstream trap-based references apply (no override).
 
 ---
 

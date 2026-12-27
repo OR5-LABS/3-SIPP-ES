@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/OR5-LABS/three_sipp_es/actions/workflows/ci.yml/badge.svg)](https://github.com/OR5-LABS/three_sipp_es/actions/workflows/ci.yml)
 
-> **Status: research prototype.** It builds and passes its own self-checking simulations (see [Test status](#test-status)). `riscv-tests` and random co-simulation results for the current RTL, and `riscv-arch-test` v2.7.4 results for the previous RTL, are in [tests.md](../tests.md). There is no formal verification and no silicon; it is not production-ready.
+> **Status:** runs CoreMark and Dhrystone on an Arty A7-100T and passes the RISC-V certification tests that apply to it; results are in [tests.md](../tests.md). There is no silicon and no coverage report. Check it against your own requirements before use.
 
 ## Purpose
 
@@ -52,7 +52,7 @@ Expected results, checked by `run_tests.sh` (FAIL lines are deliberate negative 
 ## Known limitations
 
 - Positioned as a showcase, not as a production-optimised design.
-- riscv-arch-test v2.7.4 results are in `tests.md`. No riscv-formal proofs, coverage data or ASIC results are published yet.
+- No coverage data or ASIC results are published yet.
 
 ## Vendored dependencies
 
@@ -65,4 +65,4 @@ See [or5.org](https://or5.org) and the other OR5-LABS repositories. Each core ha
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](../LICENSE).

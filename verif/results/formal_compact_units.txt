@@ -1,0 +1,6 @@
+Separate proofs of the shared units, compact configuration, RTL 923487f (k-induction, any number of cycles):
+  CHK_SHARE  BCHKB, and the bounds check of every load and store, equal the reference   proven
+  DOT_DSP    the registered products of BDOT equal the reference                        proven
+  Controls: a dropped upper bound and a wrong operand were planted one at a time; each was found
+  with a trace from reset.
+Divider: 4,000,676 divides of the real unit compared with C, 0 wrong. This is simulation, not a proof.

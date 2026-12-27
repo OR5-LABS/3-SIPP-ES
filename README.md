@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/CoreMark%2FMHz-3.74-0969da" alt="CoreMark/MHz"/>
   <img src="https://img.shields.io/badge/DMIPS%2FMHz-1.72-0969da" alt="DMIPS/MHz"/>
   <img src="https://img.shields.io/badge/Artix--7-105%20MHz-0969da" alt="Artix-7 clock"/>
-  <img src="https://img.shields.io/badge/Certification-105%2F105-2ea44f" alt="Certification"/>
+  <img src="https://img.shields.io/badge/riscv--arch--test-105%2F105-2ea44f" alt="riscv-arch-test"/>
   <img src="https://img.shields.io/badge/License-MIT-lightgrey" alt="License"/>
 </p>
 
@@ -43,7 +43,7 @@
 ## Features
 
 - **3-Stage Pipelined Execution:** Single-issue in-order `F → X → W`; multiplies are pipelined, divides complete out of order beside the pipeline
-- **Full Standard Extension Coverage:** Complete support for `I` (base integer), `M` (hardware multiply/divide), and `Zicsr` (CSR access)
+- **Standard extensions:** `I` (base integer), `M` (hardware multiply/divide), and `Zicsr` (CSR access)
 - **In-Core Capability Engine:** Hardware capability unit enforcing base and bound addresses (`cap_base`, `cap_len`); illegal references trap immediately before accessing memory
 - **Privilege & Traps:** Full machine-mode CSRs (`mstatus`, `misa`, `mie`, `mtvec`, `mscratch`, `mepc`, `mcause`, `mtval`, `mip`, `mcycle`, `minstret`), `ECALL`, `EBREAK`, and `MRET`
 - **Clean Synthesizable RTL:** Pure SystemVerilog with no proprietary IP, simulated with Verilator and run on the Digilent Arty A7-100T
@@ -83,7 +83,7 @@ The compact configuration has its own guide: [docs/compact.md](docs/compact.md).
 
 | Method | Result |
 | :--- | :--- |
-| RISC-V certification tests (`riscv-arch-test`, Sail reference) | **105 / 105** |
+| RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **105 / 105** |
 | Random-instruction lockstep against a reference model | 2 million instructions, 0 mismatches |
 | Bounded formal verification (`riscv-formal`, default configuration) | **53 / 53** checks |
 | Upstream `riscv-tests` | 64 / 67 |
@@ -146,7 +146,7 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 ├── build.sh                    Verilator smoke build & test driver
 ├── build_edge.sh               capability edge test runner
 ├── run_tests.sh                regression runner (checks against tests/expected.txt)
-├── tests.md                    comprehensive verification & test report
+├── tests.md                    verification and test report
 ├── rtl/
 │   ├── three_sipp_fetch.sv     fetch, branch prediction, compressed-instruction alignment
 │   ├── three_sipp_div.sv       iterative divider

@@ -5,8 +5,34 @@
 **Pipeline Microarchitecture:** 3-stage single-issue in-order pipeline: F (fetch, branch prediction), X (decode, registers, ALU, branches, memory address), W (load data, multiply sum, custom units, writeback); divides write back out of order  
 **Target FPGA Platform:** Digilent Arty A7-100T (`xc7a100tcsg324-1`)  
 **Verification References:** `riscv-tests` (`d11abcf`), RISC-V certification tests (`riscv-arch-test` `ff048d2`, Sail 0.17.1), random lockstep against an instruction-set model  
-**Verification Harness:** Automated deterministic regression via `./run_tests.sh` (tracked in `tests/expected.txt`)  
+**Verification Harness:** Automated regression via `./run_tests.sh` (tracked in `tests/expected.txt`)  
 **Status:** RTL commit `26d79f6` passes all regression scripts, 105 of 105 applicable certification tests, 2 million instructions of random lockstep and 64 of 67 upstream `riscv-tests` in simulation (the others need features this core does not have, see section 3), and CoreMark and Dhrystone on the board at 105 MHz.  
+
+---
+
+## Test Summary
+
+Every test run on the present core. "Formal" means that the checked property holds for every program and memory content, up to the stated number of cycles, or without limit where it says proven.
+
+| Test | Method | Result | Record |
+| :--- | :--- | :--- | :--- |
+| **Default configuration** |  |  |  |
+| Smoke, capability edge-case and directed scripts (`run_tests.sh`) | simulation | 3 of 3 |  |
+| RISC-V architecture tests, `riscv-arch-test` `ff048d2`, Sail 0.17.1 | simulation | 105 of 105 | [certification_26d79f6.txt](verif/results/certification_26d79f6.txt) |
+| Upstream `riscv-tests` `d11abcf` | simulation | 64 of 67 |  |
+| Random lockstep against an instruction-set model, capability instructions included | simulation | 2,000,000 instructions, 0 mismatches |  |
+| `riscv-formal`: consistency, instructions, `liveness` | formal | 53 of 53 within 10 cycles (24 for `liveness`) | [formal_26d79f6.txt](verif/results/formal_26d79f6.txt) |
+| Present default RTL equals the formally checked commit | formal | 14,456 of 14,456 points proven |  |
+| CoreMark and Dhrystone at 105 MHz | board | validated | [results](fpga/arty_bench/results/) |
+| **Compact configuration** |  |  |  |
+| RISC-V architecture tests | simulation | 105 of 105 |  |
+| Random lockstep | simulation | 2,000,000 instructions, 0 mismatches |  |
+| Random lockstep with frequent false BTB hits | simulation | 1,000,000 instructions, 0 mismatches |  |
+| Upstream `riscv-tests` | simulation | 64 of 67 |  |
+| Divider unit against C arithmetic | simulation | 4,000,676 divides, 0 wrong |  |
+| Default configuration unchanged by the compact option | netlist comparison | 1,782 end points, 0 different |  |
+| Shared bounds check, DSP dot products | formal | proven for any number of cycles | [formal_compact_units.txt](verif/results/formal_compact_units.txt) |
+| CoreMark and Dhrystone at 110 MHz | board | validated | [compact](fpga/arty_bench/results/compact/) |
 
 ---
 
@@ -14,13 +40,13 @@
 
 | Verification Domain | Testing Requirement | Methodology / Tool | Pass / Fail Criteria | Verification Status |
 | :--- | :--- | :--- | :--- | :---: |
-| **Microarchitecture** | Exact instruction decode and execution without illegal traps on valid instructions; trap `mcause=2` on unsupported opcodes. | Verilator RTL simulation | Zero pipeline bubbles on bypassable paths; deterministic retirement across all states; zero structural deadlocks. | **PASS** |
+| **Microarchitecture** | Exact instruction decode and execution without illegal traps on valid instructions; trap `mcause=2` on unsupported opcodes. | Verilator RTL simulation | Self-checking programs end with their PASS verdict. | **PASS** |
 | **Instruction Latency** | Cycle counts as listed in section 5. | Derived from the RTL and simulated benchmark cycle counts | n/a | **DOCUMENTED** |
 | **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Upstream `riscv-tests` and the current RISC-V certification tests | Every executed test passes against the upstream reference signature (arch-test) or writes `1` to `tohost` (riscv-tests); skips and failures are listed in §3. | **PASS** |
 | **Random Co-Simulation** | Same instruction stream, register writes and stores as an independent instruction-set model. | Random programs in lockstep, including traps, self-modifying code with `FENCE.I`, and the custom instructions; the harness is not in this repository | No mismatch over at least 2.1 million instructions | **PASS** |
 | **RVFI Trace Check** | Retirement trace in RVFI format. | None: this core has no RVFI port. Its retire trace is checked by random co-simulation instead. | n/a | **NOT IMPLEMENTED** |
 | **In-System Run-Control** | Halt, resume and register access from a debugger. | None: this core has no debug port. | n/a | **NOT IMPLEMENTED** |
-| **Negative Controls & Fault Injection** | Engineered faults and negative controls must be detected and trapped reliably without silent data corruption. | Directed fault injection testbenches | Each negative control is detected (corrupted test fails; protection violations trap with the expected `mcause`). | **PASS** |
+| **Negative Controls & Fault Injection** | A test that is made to fail on purpose must be reported as a failure. | Directed fault injection testbenches | Each negative control is detected (corrupted test fails; protection violations trap with the expected `mcause`). | **PASS** |
 | **FPGA Resource Characterization** | Logic utilization within platform resource budget on Xilinx Artix-7 100T. | Vivado / synthesis characterization | Synthesis utilization (LUT, FF, DSP, BRAM) fits the target device. | **PASS** |
 
 ---
@@ -53,16 +79,16 @@ RTL commit `26d79f6`, simulation: **105 of 105 pass**. The core has no interrupt
 
 ## 4. Benchmark Characterization & Measured Performance Values
 
-### 1. Measured Industry Benchmarks (FPGA, Arty A7-100T)
+### 1. Measured Benchmarks (FPGA, Arty A7-100T)
 
 Measured on a Digilent Arty A7-100T at 105 MHz (RTL commit `26d79f6`), code and data in on-chip block RAM, GCC 14.2.0.
 
-| Benchmark | Per MHz | At 105 MHz | Previous RTL, at 32 MHz |
-| :--- | :---: | :---: | :---: |
-| **CoreMark 1.0**, `rv32im` | **3.735 CoreMark/MHz** | 392.2 CoreMark | 3.808 (121.9) |
-| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.719 DMIPS/MHz** | 180.5 DMIPS | 1.688 (54.0) |
+| Benchmark | Per MHz | At 105 MHz |
+| :--- | :---: | :---: |
+| **CoreMark 1.0**, `rv32im` | **3.735 CoreMark/MHz** | 392.2 CoreMark |
+| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.719 DMIPS/MHz** | 180.5 DMIPS |
 
-CoreMark ran 5,250 iterations (13.4 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). scores built with other flags or memory systems are not directly comparable.
+CoreMark ran 5,250 iterations (13.4 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Scores built with other flags or memory systems are not directly comparable.
 
 Toolchain: GCC 14.2.0. Compiler flags:
 
@@ -128,9 +154,9 @@ Negative controls confirm that the test harnesses detect bugs and faults rather 
 
 ## 8. Reproducibility
 
-All verification data recorded in this document is deterministically reproducible from git commit HEAD using the automated test harness:
+The regression in section 2 runs from this repository:
 
 ```bash
 ./run_tests.sh
 ```
-Failing or skipped tests are reported as such.
+The architecture tests, `riscv-tests` and `riscv-formal` come from their own repositories at the commits named above. [fpga/arty_bench/](fpga/arty_bench/) reproduces the board scores.

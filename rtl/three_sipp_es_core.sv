@@ -257,15 +257,20 @@ module three_sipp_es_core
   wire  hz_div  = div_act && (is_div || ((div_rd != 5'd0) &&
                   ((need1 && rs1 == div_rd) || (need2 && rs2 == div_rd) || (wr_rd && rd == div_rd))));
   assign div_start = x_div && !x_stall;
-  // A CSR instruction stays in X for three cycles: older instructions reach the counters
-  // (one cycle after they leave X), the CSR is read into a register, the write happens.
+  // CSR instructions and BSETBND stay in X for three cycles: older instructions reach the
+  // counters (one cycle after they leave X), the CSR is read into a register, the write
+  // happens. Its enable (sys_we) is a register too. The last cycle never stalls: the
+  // hazards are gone by then, and a divide that finishes delays the step before it.
+  wire        exc_ill;
   logic [1:0] csr_st;
-  wire  csr_wait = x_v && is_csr && (csr_st != 2'd2);
+  logic       sys_we;
+  wire  csr_wait = x_v && (is_csr || is_bsetbnd) && (csr_st != 2'd2);
   wire  x_hold   = (x_v && (hz_slow || hz_div)) || (div_pend && !div_gap);
   assign x_stall = x_hold || csr_wait;
   always_ff @(posedge clk) begin
-    if (rst || !csr_wait) csr_st <= 2'd0;
-    else if (!x_hold)     csr_st <= csr_st + 2'd1;
+    if (rst || !csr_wait)          csr_st <= 2'd0;
+    else if (!x_hold && !div_done) csr_st <= csr_st + 2'd1;
+    sys_we <= !rst && csr_wait && csr_st[0] && !x_hold && !div_done && !exc_ill;
   end
   always_ff @(posedge clk) begin
     if (rst) begin
@@ -324,7 +329,7 @@ module three_sipp_es_core
                           CSR_CYCLEH = 12'hC80, CSR_INSTRETH = 12'hC82;
   localparam logic [XLEN-1:0] MISA = 32'h4080_1100;       // RV32 I, M, X
   logic            mst_mie, mst_mpie;
-  logic [XLEN-1:0] mie_r, mtvec_r, mscratch_r, mepc_r, mcause_r, mtval_r;
+  logic [XLEN-1:0] mtvec_r, mscratch_r, mepc_r, mcause_r, mtval_r;
   logic [63:0]     mcycle_r, minstret_r;
   wire  [11:0]     csr_num = x_instr[31:20];
   logic [XLEN-1:0] csr_rdata, csr_rnow;
@@ -333,7 +338,7 @@ module three_sipp_es_core
     unique case (csr_num)
       CSR_MSTATUS  : csr_rnow = {19'd0, 2'b11, 3'd0, mst_mpie, 3'd0, mst_mie, 3'd0};
       CSR_MISA     : csr_rnow = MISA;
-      CSR_MIE      : csr_rnow = mie_r;
+      CSR_MIE      : csr_rnow = 32'd0;                       // no interrupt inputs: read-only zero
       CSR_MTVEC    : csr_rnow = mtvec_r;
       CSR_MSCRATCH : csr_rnow = mscratch_r;
       CSR_MEPC     : csr_rnow = mepc_r;
@@ -354,7 +359,7 @@ module three_sipp_es_core
                                (funct3[1:0] == 2'b10) ? (csr_rdata | csr_src) : (csr_rdata & ~csr_src);
   wire csr_bad = is_csr && (!x_csr_ok || (csr_wen && csr_num[11:10] == 2'b11));
 
-  wire exc_ill = !legal || csr_bad;
+  assign exc_ill = !legal || csr_bad;
   wire exc_fma = x_taken && (x_target[1:0] != 2'b00);
   wire x_exc   = exc_ill || is_ebreak || is_ecall || exc_fma || x_misal;
   logic [3:0]      exc_cause;
@@ -367,7 +372,7 @@ module three_sipp_es_core
     else                begin exc_cause = is_load ? 4'd4 : 4'd6; exc_tval = ls_addr; end
   end
   wire x_commit = x_go && !x_exc && !x_capv;
-  wire csr_we   = x_commit && csr_wen;
+  wire csr_we   = sys_we && csr_wen;
   // Trap state and counters are updated one cycle after the instruction left X. Nothing
   // can observe it: a trap flushes two slots, and CSR instructions wait (csr_st).
   logic            q_trap, q_mret, q_retire, q_capv;
@@ -387,10 +392,10 @@ module three_sipp_es_core
     if (rst) begin
       cap_base <= 32'd0; cap_len <= 32'hFFFF_FFFF; cap_end <= 33'h0_FFFF_FFFF;   // all of memory
       cap_fault_addr <= 32'd0;
-      mst_mie <= 1'b0; mst_mpie <= 1'b0; mie_r <= '0; mtvec_r <= '0; mscratch_r <= '0;
+      mst_mie <= 1'b0; mst_mpie <= 1'b0; mtvec_r <= '0; mscratch_r <= '0;
       mepc_r <= '0; mcause_r <= '0; mtval_r <= '0; mcycle_r <= '0; minstret_r <= '0;
     end else begin
-      if (x_commit && is_bsetbnd) begin
+      if (sys_we && is_bsetbnd) begin
         cap_base <= op1; cap_len <= op2; cap_end <= {1'b0, op1} + {1'b0, op2};
       end
       if (q_capv) cap_fault_addr <= q_addr;
@@ -405,7 +410,6 @@ module three_sipp_es_core
       end else if (csr_we) begin
         unique case (csr_num)
           CSR_MSTATUS  : begin mst_mie <= csr_wdata[3]; mst_mpie <= csr_wdata[7]; end
-          CSR_MIE      : mie_r             <= csr_wdata & 32'h0000_0888;   // MEIE, MTIE, MSIE
           CSR_MTVEC    : mtvec_r           <= {csr_wdata[XLEN-1:2], 2'b00};
           CSR_MSCRATCH : mscratch_r        <= csr_wdata;
           CSR_MEPC     : mepc_r            <= {csr_wdata[XLEN-1:2], 2'b00};
@@ -460,7 +464,7 @@ module three_sipp_es_core
     if      (is_lui)            x_early = imm_u;
     else if (is_auipc)          x_early = x_pcrel;
     else if (is_csr)            x_early = csr_rdata;
-    else if (is_custom)         x_early = funct7[0] ? {31'd0, chk_ok} : cap_base;   // BCHKB / BSETBND
+    else if (is_custom)         x_early = cap_base;                                 // BSETBND
     else                        x_early = x_seq;                                    // JAL, JALR
   end
   wire x_is_alu = (opcode[6:0] == OP_OPIMM) || (opcode[6:0] == OP_OP && !is_div);
@@ -491,11 +495,11 @@ module three_sipp_es_core
   logic            w_load, w_mul, w_custom, w_mul_hi, w_unsigned;
   logic [1:0]      w_width;
   logic [2:0]      w_f3;
-  logic            w_f7b0;
+  logic            w_f7b0, w_chk;
   logic            w_late3;
   logic [XLEN-1:0] w_opc;
   wire x_slow = is_load || is_mul ||
-                (is_custom && funct3 != 3'd1);
+                (is_custom && !is_bsetbnd);
 
   always_ff @(posedge clk) begin
     if (rst) begin
@@ -520,6 +524,7 @@ module three_sipp_es_core
       w_mul_hi   <= (funct3[1:0] != 2'b00);
       w_custom   <= is_custom && legal;
       w_f7b0     <= funct7[0];
+      w_chk      <= chk_ok;
       w_late3    <= w_wr && (w_rd == rd);
       w_opc      <= (b_wr && (b_rd == rd)) ? b_res : rf_rd3;
       w_slow2    <= is_custom && ((funct3 == 3'd0 && !funct7[0]) || funct3 == 3'd3);   // BDOT, BMAC
@@ -560,7 +565,7 @@ module three_sipp_es_core
   wire [XLEN-1:0] bsat = sovf ? {wa[31], {31{!wa[31]}}} : ssum;
   always_comb unique case (w_f3[1:0])
     2'd0:    cu_val = bsat;
-    2'd1:    cu_val = w_alu;                                    // BSETBND / BCHKB, done in X
+    2'd1:    cu_val = w_f7b0 ? {31'd0, w_chk} : w_alu;          // BCHKB : BSETBND, compared in X
     2'd2:    cu_val = bred;
     default: cu_val = mul_p[31:0];                              // BMAC: product
   endcase

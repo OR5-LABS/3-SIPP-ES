@@ -78,7 +78,7 @@ Detailed results: **[tests.md](tests.md)**
 
 ## Verification
 
-RTL commit `26d79f6`. All tests are simulations except the last line.
+RTL commit `26d79f6`. All tests are simulations, except the formal checks and the board.
 
 | Test | Result |
 | :--- | :--- |
@@ -91,7 +91,7 @@ RTL commit `26d79f6`. All tests are simulations except the last line.
 
 Certification tests: `riscv-arch-test` `ff048d2` with expected results from the Sail model 0.17.1; only what the core declares is selected. The lockstep model is an independent instruction-set simulator written for this project. Failing `riscv-tests` need features the configuration does not have; each is listed in [tests.md](tests.md).
 
-The compact configuration (`bf5b694`) passed the same tests: certification 105 of 105, 2,000,000 lockstep instructions, `riscv-tests` 64 of 67, all scripts, and the board at 110 MHz. Not covered: the certification suite has no tests for the capability instructions, and its 12 interrupt tests show nothing here because the core has no interrupt inputs. Formal checks with `riscv-formal` are in progress and not counted here. Details and logs: [tests.md](tests.md), [verif/results/](verif/results/).
+The compact configuration (`bf5b694`) passed the same simulation tests: certification 105 of 105, 2,000,000 lockstep instructions, `riscv-tests` 64 of 67, all scripts, and the board at 110 MHz. Not covered: the certification suite has no tests for the capability instructions, and its 12 interrupt tests show nothing here because the core has no interrupt inputs. The formal checks cover the default configuration only, not the compact one, and do not check divider arithmetic. Details and logs: [tests.md](tests.md), [verif/results/](verif/results/).
 
 ---
 

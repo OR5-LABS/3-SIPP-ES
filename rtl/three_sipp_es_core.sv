@@ -82,7 +82,12 @@ module three_sipp_es_core
     .x_valid(fx_valid), .x_pc, .x_instr, .x_comp, .x_csr_ok, .x_ptaken, .x_ptarget,
     .ras_go, .upd_en, .upd_cond, .upd_taken, .upd_call, .upd_ret, .upd_target, .upd_seq(x_seq));
 
-  wire x_v = fx_valid && !rdr_q;       // X holds a right-path instruction
+  // A capability fault is acted on in the cycle after X (q_capv): it cancels its own
+  // instruction in W and the one now in X, and redirects. That keeps the slowest check in
+  // the core out of every other decision of X.
+  logic q_capv;
+  wire x_v = fx_valid && !rdr_q && !q_capv;   // X holds a right-path instruction
+  wire x_go;                           // it leaves X this cycle
 
   // ==========================================================================
   // X : decode
@@ -172,7 +177,8 @@ module three_sipp_es_core
   // Custom units read their operands in W, where the previous instruction's result is in B
   // (w_late*), so they do not wait for a load or multiply.
   // ==========================================================================
-  logic            w_valid, w_we, w_slow;       // w_we implies rd != 0
+  logic            w_valid_r, w_we, w_slow;     // w_we implies rd != 0
+  wire             w_valid = w_valid_r && !q_capv;
   logic [4:0]      w_rd;
   logic [XLEN-1:0] w_alu, w_val;
   logic            b_valid, b_we;               // result register behind W
@@ -192,14 +198,49 @@ module three_sipp_es_core
 
   wire w_wr = w_valid && w_we;
   wire b_wr = b_valid && b_we;
-  wire m1   = w_wr && (w_rd == rs1);
-  wire m2   = w_wr && (w_rd == rs2);
-  wire n1   = b_wr && (b_rd == rs1);
-  wire n2   = b_wr && (b_rd == rs2);
+  // Does W (m) or B (n) hold the newest value of rs1 / rs2? Decided one cycle ahead, from
+  // the instruction being fetched (no compressed code in this core, so it is imem_rdata),
+  // or from the one in X while that waits. An instruction that traps in X still sets m*:
+  // the one behind it is flushed, so nobody uses it.
+  logic      m1, m2, n1, n2;
+  wire       x_wr   = x_go && wr_rd && !is_div && (rd != 5'd0);
+  wire [4:0] f_rs1  = imem_rdata[19:15], f_rs2 = imem_rdata[24:20];
+  always_ff @(posedge clk) begin
+    m1 <= x_wr && (rd == f_rs1);
+    m2 <= x_wr && (rd == f_rs2);
+    n1 <= w_wr && (x_stall ? (w_rd == rs1) : (w_rd == f_rs1));
+    n2 <= w_wr && (x_stall ? (w_rd == rs2) : (w_rd == f_rs2));
+  end
   wire [XLEN-1:0] op1 = m1 ? w_alu : n1 ? b_val : rf_rd1;
   wire [XLEN-1:0] op2 = m2 ? w_alu : n2 ? b_val : rf_rd2;
-  wire hz_slow = (uses1 && (m1 ? w_slow : (n1 && b_slow))) || (uses2 && (m2 ? w_slow : (n2 && b_slow))) ||
-                 (is_custom && w_slow2 && (m1 || m2));
+  logic       div_start;
+  logic [4:0] div_rd;
+  // What the stall logic needs to know about the instruction in X, decoded while it is
+  // fetched. pd_* equal uses1, uses2, is_custom, wr_rd, is_div and "takes three cycles".
+  // pd_dv*: rs1 / rs2 / rd is the destination of the divide that runs beside the pipeline.
+  logic      pd_u1, pd_u2, pd_cus, pd_wr, pd_div, pd_multi, pd_dv1, pd_dv2, pd_dvd;
+  wire [6:0] f_op  = imem_rdata[6:0];
+  wire [2:0] f_f3  = imem_rdata[14:12];
+  wire       f_cus = (f_op == OP_CUSTOM0), f_sys = (f_op == OP_SYSTEM) && (f_f3 != 3'b000);
+  wire       f_c13 = f_cus && !f_f3[2] && f_f3[0];
+  wire [4:0] f_rd  = imem_rdata[11:7];
+  always_ff @(posedge clk) begin
+    if (!x_stall) begin
+      pd_cus   <= f_cus;
+      pd_u1    <= (f_op == OP_JALR) || (f_op == OP_BRANCH) || (f_op == OP_LOAD) || (f_op == OP_STORE) ||
+                  (f_op == OP_OPIMM) || (f_op == OP_OP) || f_c13 || (f_sys && !f_f3[2]);
+      pd_u2    <= (f_op == OP_BRANCH) || (f_op == OP_STORE) || (f_op == OP_OP) || f_c13;
+      pd_wr    <= (f_op == OP_LUI) || (f_op == OP_AUIPC) || (f_op == OP_JAL) || (f_op == OP_JALR) ||
+                  (f_op == OP_LOAD) || (f_op == OP_OPIMM) || (f_op == OP_OP) || f_cus || f_sys;
+      pd_div   <= (f_op == OP_OP) && (imem_rdata[31:25] == 7'd1) && f_f3[2];
+      pd_multi <= f_sys || (f_cus && f_f3 == 3'd1 && !imem_rdata[25]);
+    end
+    pd_dv1 <= div_start ? (rd == f_rs1) : (div_rd == (x_stall ? rs1 : f_rs1));
+    pd_dv2 <= div_start ? (rd == f_rs2) : (div_rd == (x_stall ? rs2 : f_rs2));
+    pd_dvd <= div_start ? (rd == f_rd)  : (div_rd == (x_stall ? rd  : f_rd));
+  end
+  wire hz_slow = (pd_u1 && (m1 ? w_slow : (n1 && b_slow))) || (pd_u2 && (m2 ? w_slow : (n2 && b_slow))) ||
+                 (pd_cus && w_slow2 && (m1 || m2));
 
   // ==========================================================================
   // X : execute
@@ -239,23 +280,21 @@ module three_sipp_es_core
   wire            x_mispred = x_taken ? !(x_ptaken && tgt_ok) : x_ptaken;
 
   // ---- divider --------------------------------------------------------------
-  logic            div_start, div_busy, div_done;
+  logic            div_busy, div_done;
   logic [XLEN-1:0] div_result;
   three_sipp_div u_div (.clk, .rst, .start(div_start), .is_signed(!funct3[0]), .is_rem(funct3[1]),
     .a(op1), .b(op2), .busy(div_busy), .done(div_done), .result(div_result));
-  wire x_div = x_v && is_div;
+  wire x_div = x_v && pd_div;
   // The divide leaves X at once. Its destination stays reserved until the quotient has
   // been written; the write waits for a cycle in which B is empty, and X is held for one
   // cycle to make sure there is one.
   logic            div_act, div_pend;  // destination reserved; quotient waiting
-  logic [4:0]      div_rd;
   logic [XLEN-1:0] div_pc, div_instr, div_val;
   logic            div_gap;            // an empty slot for the write is on its way to B
   wire  div_wb  = div_pend && !b_valid;
   // custom units read their operands in W, but from the register file as of X
-  wire  need1   = uses1 || is_custom, need2 = uses2 || is_custom;
-  wire  hz_div  = div_act && (is_div || ((div_rd != 5'd0) &&
-                  ((need1 && rs1 == div_rd) || (need2 && rs2 == div_rd) || (wr_rd && rd == div_rd))));
+  wire  hz_div  = div_act && (pd_div || ((div_rd != 5'd0) &&
+                  (((pd_u1 || pd_cus) && pd_dv1) || ((pd_u2 || pd_cus) && pd_dv2) || (pd_wr && pd_dvd))));
   assign div_start = x_div && !x_stall;
   // CSR instructions and BSETBND stay in X for three cycles: older instructions reach the
   // counters (one cycle after they leave X), the CSR is read into a register, the write
@@ -264,7 +303,7 @@ module three_sipp_es_core
   wire        exc_ill;
   logic [1:0] csr_st;
   logic       sys_we;
-  wire  csr_wait = x_v && (is_csr || is_bsetbnd) && (csr_st != 2'd2);
+  wire  csr_wait = x_v && pd_multi && (csr_st != 2'd2);
   wire  x_hold   = (x_v && (hz_slow || hz_div)) || (div_pend && !div_gap);
   assign x_stall = x_hold || csr_wait;
   always_ff @(posedge clk) begin
@@ -285,7 +324,7 @@ module three_sipp_es_core
     end
   end
 
-  wire x_go = x_v && !x_stall;         // the instruction in X leaves it this cycle
+  assign x_go = x_v && !x_stall;       // the instruction in X leaves it this cycle
 
   // ==========================================================================
   // X : capability. In bounds: base <= addr and addr+size <= base+len (33-bit).
@@ -318,7 +357,7 @@ module three_sipp_es_core
   wire        in_bounds = lo_ok && hi_ok;
   wire        x_capv    = x_mem && !in_bounds;
   wire        chk_ok    = (op1 >= cap_base) && ({1'b0, op1} < cap_end);
-  wire        x_misal   = x_mem && !x_capv &&
+  wire        x_misal   = x_mem &&       // a capability fault, if any, overrides it
                           ((funct3[1:0] == 2'd2 && ls_off != 2'b00) || (funct3[1:0] == 2'd1 && ls_off[0]));
 
   // ==========================================================================
@@ -371,19 +410,21 @@ module three_sipp_es_core
     else if (exc_fma)   begin exc_cause = 4'd0;             exc_tval = x_target; end
     else                begin exc_cause = is_load ? 4'd4 : 4'd6; exc_tval = ls_addr; end
   end
-  wire x_commit = x_go && !x_exc && !x_capv;
+  wire x_commit = x_go && !x_exc;      // unless q_capv cancels it one cycle later
   wire csr_we   = sys_we && csr_wen;
   // Trap state and counters are updated one cycle after the instruction left X. Nothing
   // can observe it: a trap flushes two slots, and CSR instructions wait (csr_st).
-  logic            q_trap, q_mret, q_retire, q_capv;
+  logic            q_trap_r, q_mret, q_retire_r;
+  wire             q_trap   = q_trap_r   && !q_capv;
+  wire             q_retire = q_retire_r && !q_capv;
   logic [3:0]      q_cause;
   logic [XLEN-1:0] q_pc, q_tval, q_addr;
   always_ff @(posedge clk) begin
-    q_trap   <= x_go && x_exc && !x_capv && !rst;
+    q_trap_r <= x_go && x_exc && !rst;
     q_capv   <= x_go && x_capv && !rst;
     q_mret   <= x_commit && is_mret && !rst;
     // writing minstret suppresses the increment of the writing instruction itself
-    q_retire <= x_commit && !(csr_wen && (csr_num == CSR_MINSTRET || csr_num == CSR_MINSTRETH)) && !rst;
+    q_retire_r <= x_commit && !(csr_wen && (csr_num == CSR_MINSTRET || csr_num == CSR_MINSTRETH)) && !rst;
     q_cause  <= exc_cause; q_pc <= x_pc; q_tval <= exc_tval; q_addr <= ls_addr;
   end
   assign cap_fault_o = q_capv;
@@ -425,9 +466,9 @@ module three_sipp_es_core
       end
     end
   end
-  wire [XLEN-1:0] trap_target = x_capv ? TRAP_VECTOR : mtvec_r;
+  wire [XLEN-1:0] trap_target = mtvec_r;
   wire [XLEN-1:0] mret_target = mepc_r;
-  wire            x_kill      = x_exc || x_capv;
+  wire            x_kill      = x_exc;
 
   // ==========================================================================
   // X : redirect, applied from a register one cycle later
@@ -437,8 +478,9 @@ module three_sipp_es_core
   logic [XLEN-1:0] dpc;
   always_ff @(posedge clk) begin
     if (rst) rdr_q <= 1'b0;
-    else     rdr_q <= rdr_d || dbg_resume;
+    else     rdr_q <= rdr_d || q_capv || dbg_resume;
     rdr_tgt_q <= dbg_resume ? dpc :
+                 q_capv     ? TRAP_VECTOR :
                  x_kill     ? trap_target :
                  is_mret    ? mret_target :
                  x_taken    ? x_target : x_seq;
@@ -503,9 +545,9 @@ module three_sipp_es_core
 
   always_ff @(posedge clk) begin
     if (rst) begin
-      w_valid <= 1'b0; w_we <= 1'b0; w_slow <= 1'b0;
+      w_valid_r <= 1'b0; w_we <= 1'b0; w_slow <= 1'b0;
     end else if (!w_busy) begin
-      w_valid    <= x_commit && !is_div;
+      w_valid_r  <= x_commit && !is_div;
       w_we       <= wr_rd && legal && (rd != 5'd0) && !x_kill;
       w_slow     <= x_slow;
       w_rd       <= rd;

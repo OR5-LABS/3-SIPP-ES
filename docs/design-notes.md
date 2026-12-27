@@ -25,7 +25,7 @@ The family's integration showcase: one compact datapath that combines capabiliti
 - Branch predictor: 128-entry two-way BTB, 256-entry gshare, 8-entry return stack. A misprediction costs two cycles.
 - Divider: two quotient bits per cycle after aligning the dividend, so small quotients finish early.
 - CSR instructions and `BSETBND` take three cycles in X; `BCHKB` has one cycle of use delay. `mie` and `mip` are read-only zero (no interrupt inputs). Counters and trap CSRs are updated one cycle after the instruction leaves X; no instruction can observe the difference.
-- The capability check compares `rs1 + imm` with both bounds in parallel with the address adder.
+- The capability check compares `rs1 + imm` with both bounds in parallel with the address adder. A violation suppresses the access at once; the instruction is cancelled and the redirect to `TRAP_VECTOR` made one cycle later, so a capability fault costs one cycle more than another trap.
 - Original control, hazard and capability logic; reuses only the family's stateless math leaf cells.
 
 ## Build and test

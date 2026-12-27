@@ -14,7 +14,18 @@ Part of the saving moves logic into DSP blocks: compact uses 8 of them, the defa
 | Dhrystone, simulation | 1.719 DMIPS/MHz | 1.704 DMIPS/MHz |
 | CoreMark, simulation | 3.734 CoreMark/MHz | 3.734 CoreMark/MHz |
 
-The compact core has not been measured on the board yet; the default has (see `README.md`).
+
+## On the board
+
+Arty A7-100T (-1), full-effort build of commit `bf5b694`, timing met at 110 MHz (WNS +0.042 ns). Logs: [fpga/arty_bench/results/compact/](../fpga/arty_bench/results/compact/).
+
+| | Default, 105 MHz | Compact, 110 MHz |
+| :--- | :---: | :---: |
+| Core LUTs / registers / DSP | 3,702 / 1,546 / 4 | **2,834** / 1,276 / 8 |
+| CoreMark/MHz, `rv32im` | 3.735 | 3.735 (410.9 CoreMark) |
+| DMIPS/MHz | 1.719 | 1.704 (187.4 DMIPS) |
+
+It uses 4 more DSP blocks and a simpler divider. 
 
 ## What changes
 

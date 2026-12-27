@@ -1,0 +1,5 @@
+RTL commit bf5b694, COMPACT=1, xc7a100tcsg324-1, Vivado 2023.2, 110 MHz
+RESULT clk=110MHz mode=full WNS=0.042 WHS=0.068
+|    Instance    |          Module          | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP Blocks |
+| arty_top       |                    (top) |       2890 |       2709 |     181 |    0 | 1411 |     24 |      0 |          8 |
+|     u_core     |       three_sipp_es_core |       2834 |       2653 |     181 |    0 | 1276 |      0 |      0 |          8 |

@@ -2,7 +2,8 @@
 // LEDs: 0 = clock locked, 1 = running, 2 = finished OK, 3 = finished with error.
 module arty_top #(
   parameter int CLK_MHZ = 100,
-  parameter     MEMFILE = "firmware.mem"
+  parameter     MEMFILE = "firmware.mem",
+  parameter bit COMPACT = 1'b0
 )(
   input  wire       CLK100,
   input  wire       ck_rst,        // red RESET button, active low
@@ -28,7 +29,7 @@ module arty_top #(
   always_ff @(posedge clk or posedge arst)
     if (arst) rst_sync <= '1; else rst_sync <= {rst_sync[2:0], 1'b0};
 
-  arty_soc #(.CLK_HZ(CLK_MHZ * 1_000_000), .MEMFILE(MEMFILE)) u_soc (
+  arty_soc #(.CLK_HZ(CLK_MHZ * 1_000_000), .MEMFILE(MEMFILE), .COMPACT(COMPACT)) u_soc (
     .clk, .rst(rst_sync[3]), .serial_tx(uart_rxd_out), .result, .done);
 
   assign led = {done && result != 0, done && result == 0, !done, locked};

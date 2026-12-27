@@ -32,7 +32,17 @@ module three_sipp_es_core
   parameter logic [XLEN-1:0] RESET_PC    = 32'h0000_0000,
   parameter bit              BPRED       = 1'b1,
   parameter int unsigned     BHT_BITS    = 8,
-  parameter int unsigned     BTB_BITS    = 7
+  parameter int unsigned     BTB_BITS    = 7,
+  // COMPACT=1 selects the small version of every unit below; same instructions, fewer LUTs.
+  // Each can also be set alone (see three_sipp_fetch and three_sipp_div).
+  parameter bit              COMPACT     = 1'b0,
+  parameter int unsigned     BTB_TAG     = COMPACT ? 10 : 0,
+  parameter int unsigned     BTB_TGT     = COMPACT ? 16 : 0,
+  parameter bit              BTB_VRAM    = COMPACT,
+  parameter bit              DIV_ALIGN   = !COMPACT,
+  parameter bit              DIV_STEP2   = !COMPACT,
+  parameter bit              CHK_SHARE   = COMPACT, // BCHKB uses the bounds check of the loads
+  parameter bit              DOT_DSP     = COMPACT  // products of BDOT in 4 DSP blocks
 )(
   input  logic              clk,
   input  logic              rst,
@@ -76,7 +86,8 @@ module three_sipp_es_core
   logic [XLEN-1:0] upd_target, x_seq;
 
   three_sipp_fetch #(.RESET_PC(RESET_PC), .RVC(1'b0), .BPRED(BPRED),
-                     .BHT_BITS(BHT_BITS), .BTB_BITS(BTB_BITS)) u_fetch (
+                     .BHT_BITS(BHT_BITS), .BTB_BITS(BTB_BITS),
+                     .BTB_TAG(BTB_TAG), .BTB_TGT(BTB_TGT), .BTB_VRAM(BTB_VRAM)) u_fetch (
     .clk, .rst, .imem_addr, .imem_rdata,
     .hold(x_stall), .freeze(dbg_freeze), .rdr(rdr_q), .rdr_tgt(rdr_tgt_q), .f_pc,
     .x_valid(fx_valid), .x_pc, .x_instr, .x_comp, .x_csr_ok, .x_ptaken, .x_ptarget,
@@ -252,7 +263,9 @@ module three_sipp_es_core
   three_sipp_alu u_alu (.op(funct3), .alt(alu_alt), .a(op1), .b(alu_b), .y(alu_y));
 
   // load/store/JALR address: its own adder, outside the ALU result mux
-  wire [XLEN-1:0] ls_imm  = is_store ? imm_s : imm_i;
+  // with CHK_SHARE, BCHKB is checked like a load of one byte at rs1 + 0
+  wire            chk_sh  = CHK_SHARE && is_custom;
+  wire [XLEN-1:0] ls_imm  = chk_sh ? '0 : is_store ? imm_s : imm_i;
   wire [XLEN:0]   ls_sum  = {1'b0, op1} + {1'b0, ls_imm};
   wire [XLEN-1:0] ls_addr = ls_sum[XLEN-1:0];
   wire [1:0]      ls_off  = ls_addr[1:0];
@@ -282,7 +295,7 @@ module three_sipp_es_core
   // ---- divider --------------------------------------------------------------
   logic            div_busy, div_done;
   logic [XLEN-1:0] div_result;
-  three_sipp_div u_div (.clk, .rst, .start(div_start), .is_signed(!funct3[0]), .is_rem(funct3[1]),
+  three_sipp_div #(.ALIGN(DIV_ALIGN), .STEP2(DIV_STEP2)) u_div (.clk, .rst, .start(div_start), .is_signed(!funct3[0]), .is_rem(funct3[1]),
     .a(op1), .b(op2), .busy(div_busy), .done(div_done), .result(div_result));
   wire x_div = x_v && pd_div;
   // The divide leaves X at once. Its destination stays reserved until the quotient has
@@ -332,7 +345,7 @@ module three_sipp_es_core
   logic [XLEN-1:0] cap_base, cap_len, cap_fault_addr;
   logic [XLEN:0]   cap_end;            // base + len, kept registered
   assign cap_fault_addr_o = cap_fault_addr;
-  wire [2:0]  acc_sz    = 3'd1 << funct3[1:0];
+  wire [2:0]  acc_sz    = chk_sh ? 3'd1 : 3'd1 << funct3[1:0];
   wire        x_mem     = legal && (is_load || is_store);
   // The bounds are compared without waiting for the address adder: rs1, the immediate and
   // the bound are reduced to two words (carry-save) and added once, in parallel with it.
@@ -356,7 +369,7 @@ module three_sipp_es_core
   wire        hi_ok  = hi[34] || (ls_cy && hi[33:32] == 2'd0);
   wire        in_bounds = lo_ok && hi_ok;
   wire        x_capv    = x_mem && !in_bounds;
-  wire        chk_ok    = (op1 >= cap_base) && ({1'b0, op1} < cap_end);
+  wire        chk_ok    = CHK_SHARE ? in_bounds : (op1 >= cap_base) && ({1'b0, op1} < cap_end);
   wire        x_misal   = x_mem &&       // a capability fault, if any, overrides it
                           ((funct3[1:0] == 2'd2 && ls_off != 2'b00) || (funct3[1:0] == 2'd1 && ls_off[0]));
 
@@ -621,7 +634,18 @@ module three_sipp_es_core
     b_mac  <= w_f3[0]; b_late3 <= w_late3; b_opc <= w_opc; b_last <= b_res;
     for (int i = 0; i < 4; i++) b_pp[i] <= pp[i];
   end
-  wire [XLEN-1:0] b_dot = 32'(b_pp[0]) + 32'(b_pp[1]) + 32'(b_pp[2]) + 32'(b_pp[3]);
+  wire signed [15:0] b_ppd [0:3];                  // DOT_DSP: the same registers in DSP blocks
+  generate if (DOT_DSP) begin : g_dot
+    for (genvar gi = 0; gi < 4; gi++) begin : r
+      (* use_dsp = "yes" *) logic signed [15:0] m;
+      // only the multiplier goes into the DSP block, not the adders and muxes behind it
+      (* keep = "true" *) wire signed [15:0] mk = m;
+      always_ff @(posedge clk) m <= $signed(wa[8*gi +: 8]) * $signed(wb[8*gi +: 8]);
+      assign b_ppd[gi] = mk;
+    end
+  end endgenerate
+  wire [XLEN-1:0] b_dot = DOT_DSP ? 32'(b_ppd[0]) + 32'(b_ppd[1]) + 32'(b_ppd[2]) + 32'(b_ppd[3])
+                                   : 32'(b_pp[0]) + 32'(b_pp[1]) + 32'(b_pp[2]) + 32'(b_pp[3]);
   wire [XLEN-1:0] b_acc = b_val + (b_late3 ? b_last : b_opc);
   assign b_res = !b_slow ? b_val : b_mac ? b_acc : b_dot;
 

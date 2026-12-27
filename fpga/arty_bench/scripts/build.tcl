@@ -1,6 +1,7 @@
-# vivado -mode batch -source scripts/build.tcl -tclargs <firmware.mem> <CLK_MHZ> <out dir>
+# vivado -mode batch -source scripts/build.tcl -tclargs <firmware.mem> <CLK_MHZ> <out dir> [1 = compact core]
 # Exits non-zero (and writes no bitstream) if timing is not met.
-lassign $argv mem mhz out
+lassign $argv mem mhz out compact
+if {$compact eq ""} { set compact 0 }
 set root [file normalize [file join [file dirname [info script]] ..]]
 set rtl  [file normalize $root/../../rtl]
 set cells [file normalize $root/../../shared/three_sipp_esr/rtl]
@@ -11,7 +12,7 @@ foreach m {pkg regfile immgen rvc csr} { read_verilog -sv $cells/three_sipp_esr_
 read_verilog -sv $rtl/three_sipp_fetch.sv $rtl/three_sipp_div.sv $rtl/three_sipp_alu.sv $rtl/three_sipp_es_core.sv $root/rtl/arty_soc.sv $root/rtl/arty_top.sv
 read_xdc $root/rtl/arty_a7_100t.xdc
 read_mem firmware.mem
-synth_design -top arty_top -part xc7a100tcsg324-1 -include_dirs $cells -generic CLK_MHZ=$mhz
+synth_design -top arty_top -part xc7a100tcsg324-1 -include_dirs $cells -generic CLK_MHZ=$mhz -generic COMPACT=$compact
 opt_design -directive Explore
 place_design -directive ExtraTimingOpt
 phys_opt_design -directive AggressiveExplore

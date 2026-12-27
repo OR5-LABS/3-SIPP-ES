@@ -10,7 +10,8 @@ module arty_soc #(
   parameter int    BAUD       = 115_200,
   parameter int    IMEM_WORDS = 16384,
   parameter int    DRAM_WORDS = 8192,
-  parameter        MEMFILE    = "firmware.mem"
+  parameter        MEMFILE    = "firmware.mem",
+  parameter bit    COMPACT    = 1'b0      // the small version of the core
 )(
   input  wire         clk,
   input  wire         rst,
@@ -26,7 +27,7 @@ module arty_soc #(
   wire [3:0]  dmem_be;
   logic [31:0] imem_rdata, dmem_rdata;
 
-  three_sipp_es_core u_core (
+  three_sipp_es_core #(.COMPACT(COMPACT)) u_core (
     .clk, .rst, .imem_addr, .imem_rdata, .dmem_addr, .dmem_re, .dmem_we, .dmem_be,
     .dmem_wdata, .dmem_rdata,
     .retire_valid(), .retire_pc(), .retire_instr(), .retire_rd_we(), .retire_rd(), .retire_rd_val(),

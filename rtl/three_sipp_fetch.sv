@@ -21,7 +21,13 @@ module three_sipp_fetch
   parameter bit          RVC      = 1'b1,   // 16-bit instructions
   parameter bit          BPRED    = 1'b1,
   parameter int unsigned BHT_BITS = 8,      // 2-bit gshare counters
-  parameter int unsigned BTB_BITS = 7
+  parameter int unsigned BTB_BITS = 7,
+  // Area options; the defaults are the full-size predictor. None of them can make the core
+  // execute anything wrong: a false hit, on any instruction, is a misprediction.
+  parameter int unsigned BTB_TAG  = 0,      // tag bits kept, 0 = the whole address
+  parameter int unsigned BTB_TGT  = 0,      // target bits kept, 0 = all; the rest come from the pc
+  parameter bit          BTB_VRAM = 1'b0    // valid and replacement bits in RAM: not cleared by
+                                            // reset, empty after configuration
 )(
   input  logic              clk,
   input  logic              rst,
@@ -51,9 +57,11 @@ module three_sipp_fetch
   input  logic [XLEN-1:0]   upd_target,
   input  logic [XLEN-1:0]   upd_seq     // address after it (return address of a call)
 );
-  localparam logic [1:0] BT_BRANCH = 2'd0, BT_JUMP = 2'd1, BT_RET = 2'd2;
+  localparam logic [1:0] BT_BRANCH = 2'd0, BT_JUMP = 2'd1, BT_RET = 2'd2, BT_NONE = 2'd3;
   localparam int unsigned SETB = BTB_BITS - 1;            // two ways of 2^SETB entries
-  localparam int unsigned TAGW = XLEN - SETB - 1;
+  localparam int unsigned TAGW = (BTB_TAG == 0) ? XLEN - SETB - 1 : BTB_TAG;
+  localparam int unsigned TGTW = (BTB_TGT == 0) ? XLEN - 1 : BTB_TGT;
+  localparam logic [XLEN-1:1] TGTM = {(XLEN-1){1'b1}} >> (XLEN - 1 - TGTW);
 
   logic [XLEN-1:0] pc;          // instruction whose first word is on imem_rdata
   logic [XLEN-1:2] faddr;       // word address that produced imem_rdata
@@ -64,11 +72,12 @@ module three_sipp_fetch
   // ---- prediction, from registers only ---------------------------------------
   (* ram_style = "distributed" *) logic [1:0]      bht     [0:(1<<BHT_BITS)-1];
   // entry: {tag, target, type}
-  localparam int unsigned ENTW = TAGW + (XLEN-1) + 2;
+  localparam int unsigned ENTW = TAGW + TGTW + 2;
   (* ram_style = "distributed" *) logic [ENTW-1:0] btb0 [0:(1<<SETB)-1];
   (* ram_style = "distributed" *) logic [ENTW-1:0] btb1 [0:(1<<SETB)-1];
   logic [(1<<SETB)-1:0]     valid0, valid1;
   logic [(1<<SETB)-1:0]     victim;          // way to replace next (not the last one used)
+  (* ram_style = "distributed" *) logic victim_m [0:(1<<SETB)-1];   // the same with BTB_VRAM
   logic                     x_hit, x_way;
   logic [BHT_BITS-1:0]      ghist, x_ghist;
   logic [1:0]               x_ctr;
@@ -89,14 +98,14 @@ module three_sipp_fetch
     bht_ix = a[BHT_BITS+1:2] ^ {a[1], {(BHT_BITS-1){1'b0}}};
   endfunction
   function automatic logic [TAGW-1:0] tag_of(input logic [XLEN-1:0] a);
-    tag_of = {a[XLEN-1:SETB+2], a[1]};
+    tag_of = {a[SETB+2 +: TAGW-1], a[1]};
   endfunction
 
   wire [1:0]      ctr_rd = bht[bht_ix(pc) ^ ghist];
   wire [ENTW-1:0] e0     = btb0[btb_ix(pc)];
   wire [ENTW-1:0] e1     = btb1[btb_ix(pc)];
-  wire            hit0   = valid0[btb_ix(pc)] && (e0[ENTW-1 -: TAGW] == tag_of(pc));
-  wire            hit1   = valid1[btb_ix(pc)] && (e1[ENTW-1 -: TAGW] == tag_of(pc));
+  wire            hit0   = (BTB_VRAM ? e0[1:0] != BT_NONE : valid0[btb_ix(pc)]) && (e0[ENTW-1 -: TAGW] == tag_of(pc));
+  wire            hit1   = (BTB_VRAM ? e1[1:0] != BT_NONE : valid1[btb_ix(pc)]) && (e1[ENTW-1 -: TAGW] == tag_of(pc));
   wire            hit    = BPRED && (hit0 || hit1);
   function automatic logic taken(input logic [1:0] typ, input logic ras_avail, input logic dir);
     taken = (typ == BT_JUMP) || (typ == BT_RET && ras_avail) || (typ == BT_BRANCH && dir);
@@ -104,8 +113,8 @@ module three_sipp_fetch
   // both ways are evaluated side by side and selected last
   wire            ptaken = BPRED && ((hit0 && taken(e0[1:0], ras_ok, ctr_rd[1])) ||
                                      (hit1 && !hit0 && taken(e1[1:0], ras_ok, ctr_rd[1])));
-  wire [XLEN-1:1] tgt0   = (e0[1:0] == BT_RET) ? ras_top : e0[XLEN:2];
-  wire [XLEN-1:1] tgt1   = (e1[1:0] == BT_RET) ? ras_top : e1[XLEN:2];
+  wire [XLEN-1:1] tgt0   = (e0[1:0] == BT_RET) ? ras_top : (31'(e0[TGTW+1:2]) | (pc[XLEN-1:1] & ~TGTM));
+  wire [XLEN-1:1] tgt1   = (e1[1:0] == BT_RET) ? ras_top : (31'(e1[TGTW+1:2]) | (pc[XLEN-1:1] & ~TGTM));
   wire [XLEN-1:0] ptgt   = {hit0 ? tgt0 : tgt1, 1'b0};
 
   // ---- fetched word -> instruction ---------------------------------------------
@@ -206,10 +215,17 @@ module three_sipp_fetch
                              : ((t_ctr == 2'b00) ? 2'b00 : t_ctr - 2'b01);
   wire              btb_we = BPRED && t_en && t_taken;
   wire [SETB-1:0]   wr_ix  = btb_ix(t_pc);
-  wire              wr_way = t_hit ? t_way : victim[wr_ix];
-  wire [ENTW-1:0]   wr_ent = {tag_of(t_pc), t_target[XLEN-1:1], t_ret ? BT_RET : t_cond ? BT_BRANCH : BT_JUMP};
+  wire              wr_way = t_hit ? t_way : BTB_VRAM ? victim_m[wr_ix] : victim[wr_ix];
+  wire [ENTW-1:0]   wr_ent = {tag_of(t_pc), t_target[1 +: TGTW], t_ret ? BT_RET : t_cond ? BT_BRANCH : BT_JUMP};
   integer bi;
   initial for (bi = 0; bi < (1<<BHT_BITS); bi = bi + 1) bht[bi] = 2'b01;
+  generate if (BTB_VRAM) begin : g_init
+    integer vi;
+    initial for (vi = 0; vi < (1<<SETB); vi = vi + 1) begin
+      btb0[vi] = {{(ENTW-2){1'b0}}, BT_NONE}; btb1[vi] = {{(ENTW-2){1'b0}}, BT_NONE}; victim_m[vi] = 1'b0;
+    end
+    always_ff @(posedge clk) if (btb_we) victim_m[wr_ix] <= !wr_way;
+  end endgenerate
   wire [2:0] ras_below = ras_ptr - 3'd2;
   always_ff @(posedge clk) begin
     if (t_en && t_cond) bht[bht_ix(t_pc) ^ t_gh] <= ctr_n;

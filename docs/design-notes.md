@@ -26,6 +26,7 @@ The family's integration showcase: one compact datapath that combines capabiliti
 - Divider: two quotient bits per cycle after aligning the dividend, so small quotients finish early.
 - CSR instructions and `BSETBND` take three cycles in X; `BCHKB` has one cycle of use delay. `mie` and `mip` are read-only zero (no interrupt inputs). Counters and trap CSRs are updated one cycle after the instruction leaves X; no instruction can observe the difference.
 - The capability check compares `rs1 + imm` with both bounds in parallel with the address adder. A violation suppresses the access at once; the instruction is cancelled and the redirect to `TRAP_VECTOR` made one cycle later, so a capability fault costs one cycle more than another trap.
+- `COMPACT=1` builds a smaller version with the same instructions; see `compact.md`.
 - Original control, hazard and capability logic; reuses only the family's stateless math leaf cells.
 
 ## Build and test
@@ -47,7 +48,7 @@ Expected results, checked by `run_tests.sh` (FAIL lines are deliberate negative 
 |---|---|---|---|
 | `build.sh` | 0 | 1 | 0 |
 | `build_edge.sh` | 0 | 1 | 0 |
-| `run_directed.sh` | 0 | 8 | 0 |
+| `run_directed.sh` | 0 | 9 | 0 |
 
 ## Known limitations
 

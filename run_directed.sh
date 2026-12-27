@@ -17,7 +17,7 @@ $VERILATOR -I"$G" -Irtl --top tb_three_sipp_es --Mdir sim/v_directed -o ../tb_di
   rtl/three_sipp_es_core.sv rtl/three_sipp_es_soc.sv tb/tb_three_sipp_es.sv > sim/build_directed.log 2>&1 \
   || { tail -20 sim/build_directed.log; echo "directed: build FAILED"; exit 1; }
 bad=0
-for t in cap_bounds csr_unknown csr_warl mcycle_write minstret_long minstret_write undef_base undef_custom; do
+for t in bchkb_edges cap_bounds csr_unknown csr_warl mcycle_write minstret_long minstret_write undef_base undef_custom; do
   b=programs/build/dir_$t
   "$TCP-gcc" -march=rv32im_zicsr -mabi=ilp32 -nostdlib -nostartfiles -Wl,--no-relax -T shared/sw/link.ld sw/directed/$t.S -o $b.elf
   "$TCP-objcopy" -O binary -j .text $b.elf $b.bin

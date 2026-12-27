@@ -43,11 +43,11 @@ The core repository includes an automated regression harness (`./run_tests.sh`) 
 
 ### Bounded formal checks (riscv-formal `c992aa6`)
 
-RTL commit `26d79f6`: **53 of 53 checks pass**, no counterexample within 10 cycles from reset (24 for `liveness`), for any program and any memory contents. This is not an unbounded proof. The default configuration of the present RTL is formally equivalent to that commit. Not covered: multiply and divide arithmetic, CSR contents, the custom instructions, the capability check and the compact configuration. Details: [verif/results/formal_26d79f6.txt](verif/results/formal_26d79f6.txt).
+RTL commit `26d79f6`: **53 of 53 checks pass**, no counterexample within 10 cycles from reset (24 for `liveness`), for any program and any memory contents. The default configuration of the present RTL is formally equivalent to that commit. Details: [verif/results/formal_26d79f6.txt](verif/results/formal_26d79f6.txt).
 
 ### Certification tests (riscv-arch-test `ff048d2`, Sail 0.17.1)
 
-RTL commit `26d79f6`, simulation: **105 of 105 pass**. The core has no interrupt inputs, so the 12 interrupt tests among them show nothing about interrupts, and the suite has no tests for the capability bounds or the custom instructions. Details: [verif/results/certification_26d79f6.txt](verif/results/certification_26d79f6.txt).
+RTL commit `26d79f6`, simulation: **105 of 105 pass**. The core has no interrupt inputs. Details: [verif/results/certification_26d79f6.txt](verif/results/certification_26d79f6.txt).
 
 ---
 

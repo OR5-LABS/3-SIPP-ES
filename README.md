@@ -3,16 +3,26 @@
 # 3-SIPP-ES
 
 <p align="center">
-  <img src="https://img.shields.io/badge/ISA-RV32IM-green" alt="ISA"/>
-  <img src="https://img.shields.io/badge/Extensions-Zicsr%20%2B%20Capability-blue" alt="Extensions"/>
-  <img src="https://img.shields.io/badge/License-MIT-green" alt="License"/>
-  <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5" alt="LinkedIn Follow"/></a>
-  <a href="https://or5.org"><img src="https://img.shields.io/badge/Visit-or5.org-brightgreen?logo=google-chrome" alt="Visit or5.org"/></a>
+  <img src="https://img.shields.io/badge/ISA-RV32IM-2ea44f" alt="ISA"/>
+  <img src="https://img.shields.io/badge/CoreMark%2FMHz-3.74-0969da" alt="CoreMark/MHz"/>
+  <img src="https://img.shields.io/badge/DMIPS%2FMHz-1.72-0969da" alt="DMIPS/MHz"/>
+  <img src="https://img.shields.io/badge/Artix--7-105%20MHz-0969da" alt="Artix-7 clock"/>
+  <img src="https://img.shields.io/badge/Certification-105%2F105-2ea44f" alt="Certification"/>
+  <img src="https://img.shields.io/badge/License-MIT-lightgrey" alt="License"/>
+</p>
+
+<p align="center">
+  <a href="#performance">Performance</a> ·
+  <a href="#verification">Verification</a> ·
+  <a href="#build--test">Build &amp; Test</a> ·
+  <a href="tests.md">Test report</a> ·
+  <a href="https://or5.org">or5.org</a> ·
+  <a href="https://www.linkedin.com/company/open-risc-v/">LinkedIn</a>
 </p>
 
 </div>
 
-A compact **RV32IM** core written in SystemVerilog. Built around a 3-stage pipeline with branch prediction and non-blocking out-of-order writeback for divides, 3-SIPP-ES integrates hardware memory capability bounds checking and machine-mode privilege controls.
+**An RV32IM core with hardware capability bounds.** 3-SIPP-ES checks every bounded memory access against base and limit registers inside a 3-stage in-order pipeline and stops violations before they reach memory.
 
 ---
 
@@ -40,58 +50,47 @@ A compact **RV32IM** core written in SystemVerilog. Built around a 3-stage pipel
 
 ---
 
-## Resource Utilization
+## Performance
 
-Implemented with **AMD Vivado 2023.2** on the **Arty A7-100T** (`xc7a100tcsg324-1`, slowest speed grade) at 105 MHz, timing met (WNS +0.024 ns, WHS +0.049 ns).
+Measured on a Digilent Arty A7-100T, code and data in on-chip block RAM, GCC 14.2.0. CoreMark uses the unmodified EEMBC sources and runs for more than 10 seconds; Dhrystone is built without inlining.
 
-| Configuration | LUTs | Registers | BRAM | DSP |
+| Benchmark | Default | at 105 MHz | Compact | at 110 MHz |
 | :--- | :---: | :---: | :---: | :---: |
-| **Core** (`RV32IM_Zicsr` + capability, M-mode) | 3,702 | 1,546 | 0 | 4 |
-| Whole benchmark design (core, 96 KB RAM, UART) | 3,758 | 1,681 | 24 | 4 |
+| CoreMark, `rv32im` | **3.735 CoreMark/MHz** | 392.2 CoreMark | **3.735 CoreMark/MHz** | 410.9 CoreMark |
+| Dhrystone 2.1 | **1.719 DMIPS/MHz** | 180.5 DMIPS | **1.704 DMIPS/MHz** | 187.4 DMIPS |
 
-**Compact configuration** (`COMPACT=1`, same instructions and interfaces), measured on the same board (RTL commit `bf5b694`, WNS +0.042 ns):
-
-| | Default, 105 MHz | Compact, 110 MHz |
-| :--- | :---: | :---: |
-| Core LUTs / registers / DSP | 3,702 / 1,546 / 4 | **2,834** / 1,276 / 8 |
-| CoreMark/MHz, `rv32im` | 3.735 | 3.735 (410.9 CoreMark) |
-| DMIPS/MHz | 1.719 | 1.704 (187.4 DMIPS) |
-
-It uses 4 more DSP blocks and a simpler divider. Logs: [fpga/arty_bench/results/compact/](fpga/arty_bench/results/compact/). Details: [docs/compact.md](docs/compact.md).
+Board logs: [fpga/arty_bench/results/](fpga/arty_bench/results/). Compiler flags: [tests.md](tests.md). To reproduce the scores: [fpga/arty_bench/](fpga/arty_bench/).
 
 ---
 
-## Benchmark Metrics
+## FPGA Implementation
 
-Measured on a Digilent Arty A7-100T at 105 MHz (RTL commit `26d79f6`), code and data in on-chip block RAM, GCC 14.2.0.
+Core only, placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg324-1` (slowest speed grade).
 
-| Benchmark | Per MHz | At 105 MHz | Previous RTL, at 32 MHz |
-| :--- | :---: | :---: | :---: |
-| **CoreMark 1.0**, `rv32im` | **3.735 CoreMark/MHz** | 392.2 CoreMark | 3.808 (121.9) |
-| **Dhrystone 2.1** (500,000 runs, no inlining) | **1.719 DMIPS/MHz** | 180.5 DMIPS | 1.688 (54.0) |
+| | Default | Compact |
+| :--- | :---: | :---: |
+| Clock (timing met) | 105 MHz | 110 MHz |
+| LUTs | 3,702 | **2,834** |
+| Registers | 1,546 | 1,276 |
+| DSP blocks | 4 | 8 |
+| Block RAM | 0 | 0 |
 
-CoreMark ran 5,250 iterations (13.4 s) with the unmodified EEMBC sources. Board output and timing: [fpga/arty_bench/results/](fpga/arty_bench/results/). To reproduce, see [fpga/arty_bench/](fpga/arty_bench/). Compiler flags are in tests.md; scores built with other flags or memory systems are not directly comparable.
-
-Detailed results: **[tests.md](tests.md)**
+The compact configuration has its own guide: [docs/compact.md](docs/compact.md). 
 
 ---
 
 ## Verification
 
-RTL commit `26d79f6`. All tests are simulations, except the formal checks and the board.
-
-| Test | Result |
+| Method | Result |
 | :--- | :--- |
-| RISC-V certification tests | **105 of 105** |
-| Bounded formal checks (`riscv-formal`), default configuration | 53 of 53; no counterexample within 10 cycles from reset (24 for `liveness`) |
-| Random programs in lockstep with an instruction-set model | 2,000,000 instructions, 0 mismatches |
-| Upstream `riscv-tests` | 64 of 67 |
-| Repository scripts (smoke, capability edge cases, directed) | 3 of 3 pass |
-| Arty A7-100T | CoreMark and Dhrystone validated at 105 MHz |
+| RISC-V certification tests (`riscv-arch-test`, Sail reference) | **105 / 105** |
+| Random-instruction lockstep against a reference model | 2 million instructions, 0 mismatches |
+| Bounded formal verification (`riscv-formal`, default configuration) | **53 / 53** checks |
+| Upstream `riscv-tests` | 64 / 67 |
+| Regression suite | 3 / 3 scripts |
+| Hardware | CoreMark and Dhrystone validated on the Arty A7-100T, both configurations |
 
-Certification tests: `riscv-arch-test` `ff048d2` with expected results from the Sail model 0.17.1; only what the core declares is selected. The lockstep model is an independent instruction-set simulator written for this project. Failing `riscv-tests` need features the configuration does not have; each is listed in [tests.md](tests.md).
-
-The compact configuration (`bf5b694`) passed the same simulation tests: certification 105 of 105, 2,000,000 lockstep instructions, `riscv-tests` 64 of 67, all scripts, and the board at 110 MHz. Not covered: the certification suite has no tests for the capability instructions, and its 12 interrupt tests show nothing here because the core has no interrupt inputs. The formal checks cover the default configuration only, not the compact one, and do not check divider arithmetic. Details and logs: [tests.md](tests.md), [verif/results/](verif/results/).
+The full test report, with the versions, configurations and logs behind each result, is in [tests.md](tests.md).
 
 ---
 

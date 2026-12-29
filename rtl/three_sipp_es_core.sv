@@ -161,7 +161,8 @@ module three_sipp_es_core
       OP_FENCE: begin is_fencei = (funct3 == 3'b001); legal = (funct3[2:1] == 2'b00); end
       OP_SYSTEM: begin
         if (funct3 == 3'b000) begin
-          unique case (x_instr[31:20])
+          if ({rd, rs1} != 10'd0) legal = 1'b0;           // both fields must be zero
+          else unique case (x_instr[31:20])
             12'h000: is_ecall  = 1'b1;
             12'h001: is_ebreak = 1'b1;
             12'h302: is_mret   = 1'b1;

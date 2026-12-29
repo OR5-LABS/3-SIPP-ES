@@ -14,5 +14,3 @@ Clocks: 40 to 120 MHz in steps of 5. Results, including the board's own output, 
 
 The CoreMark sources (`core_*.c`, `coremark.h`) are the unmodified EEMBC files; the build checks their MD5 sums.
 Only `sw/coremark/port/` is ours. CoreMark is (c) EEMBC; see [LICENSE.md](sw/coremark/LICENSE.md).
-
-No board results are published for the current RTL yet.

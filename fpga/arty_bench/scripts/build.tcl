@@ -13,11 +13,17 @@ read_verilog -sv $rtl/three_sipp_fetch.sv $rtl/three_sipp_div.sv $rtl/three_sipp
 read_xdc $root/rtl/arty_a7_100t.xdc
 read_mem firmware.mem
 synth_design -top arty_top -part xc7a100tcsg324-1 -include_dirs $cells -generic CLK_MHZ=$mhz -generic COMPACT=$compact
+# Placement, optimisation and routing work against 0.4 ns of extra margin; the final reports do not.
+set ck [get_clocks -of_objects [get_pins -hier -filter {NAME =~ *u_bufg/O}]]
+set_clock_uncertainty -setup 0.4 $ck
 opt_design -directive Explore
-place_design -directive ExtraTimingOpt
+# the compact core needs another placement for 110 MHz
+place_design -directive [expr {[string is true -strict $compact] ? "ExtraNetDelay_high" : "ExtraTimingOpt"}]
 phys_opt_design -directive AggressiveExplore
 route_design -directive AggressiveExplore
 phys_opt_design -directive AggressiveExplore
+route_design -directive Explore          ;# the optimisation can leave nets unrouted
+set_clock_uncertainty -setup 0 $ck
 report_utilization     -file util.rpt
 report_utilization     -hierarchical -file util_hier.rpt
 report_timing_summary  -file timing.rpt

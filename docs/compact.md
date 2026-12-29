@@ -4,6 +4,8 @@
 custom instructions and interfaces. The default, `COMPACT=0`, is the full-speed core.
 Part of the saving moves logic into DSP blocks: compact uses 8 of them, the default 4.
 
+Synthesis and quick builds at commit `bf5b694`:
+
 | | Default | Compact |
 |---|---|---|
 | Core LUTs, synthesis | 3,691 | **2,811** (-24%) |
@@ -17,11 +19,11 @@ Part of the saving moves logic into DSP blocks: compact uses 8 of them, the defa
 
 ## On the board
 
-Arty A7-100T (-1), full-effort build of commit `bf5b694`, timing met at 110 MHz (WNS +0.042 ns). Logs: [fpga/arty_bench/results/compact/](../fpga/arty_bench/results/compact/).
+Arty A7-100T (-1), full-effort build of commit `acaa860`, timing met at 110 MHz (WNS +0.405 ns). Logs: [fpga/arty_bench/results/compact/](../fpga/arty_bench/results/compact/).
 
 | | Default, 105 MHz | Compact, 110 MHz |
 | :--- | :---: | :---: |
-| Core LUTs / registers / DSP | 3,702 / 1,546 / 4 | **2,834** / 1,276 / 8 |
+| Core LUTs / registers / DSP | 3,707 / 1,547 / 4 | **2,891** / 1,291 / 8 |
 | CoreMark/MHz, `rv32im` | 3.735 | 3.735 (410.9 CoreMark) |
 | DMIPS/MHz | 1.719 | 1.704 (187.4 DMIPS) |
 
@@ -72,14 +74,14 @@ It was dropped because its slowest path ran through those blocks.
 
 ## Checks
 
-Default (`COMPACT=0`): the synthesised netlist has the same registers, memories, DSP blocks and
+Default (`COMPACT=0`), at commit `bf5b694`: the synthesised netlist has the same registers, memories, DSP blocks and
 outputs as commit `f42b572`, each fed by the same logic (6,117 cells, 1,782 end points compared,
 0 different). 400,000 random instructions in lockstep and all repository tests pass.
 
-Compact (`COMPACT=1`), in simulation:
+Compact (`COMPACT=1`), in simulation, at commit `acaa860`:
 
-- 2 million random instructions in lockstep with an instruction-set model
-- 1 million more with 2-bit tags and 6-bit targets, which makes false BTB hits frequent
+- 12,000,000 random instructions in lockstep with an instruction-set model
+- at commit `bf5b694` also 1 million with 2-bit tags and 6-bit targets, which makes false BTB hits frequent
 - riscv-tests 64 of 67, the same three failures as the default (`ma_data`, `breakpoint` and
   `pmpaddr` need features this core does not have)
 - certification tests (`verif/`) 105 of 105; all repository tests, with a new one for `BCHKB` at

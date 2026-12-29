@@ -1,0 +1,31 @@
+Verification results, 3-SIPP-ES, all in simulation
+RTL: commit acaa860. Simulator: Verilator 5.036. It differs from ebfdefa in decoding only:
+ECALL, EBREAK, MRET and WFI with a non-zero rd or rs1 field were executed; they now trap as illegal instructions.
+
+Certification tests (riscv-arch-test ff048d2, Sail RISC-V model 0.17.1, GCC 15.2.0-1)
+                             default    compact
+priv/Exceptions              4/4        4/4
+priv/Interrupts              12/12      12/12
+priv/Sm                      29/29      29/29
+rv32i/I                      39/39      39/39
+rv32i/M                      8/8        8/8
+rv32i/Zicntr                 2/2        2/2
+rv32i/Zicsr                  6/6        6/6
+rv32i/Zifencei               1/1        1/1
+rv32i/Zmmul                  4/4        4/4
+TOTAL                        105/105    105/105
+
+riscv-tests (d11abcf): 64 of 67 pass in both configurations
+  FAIL rv32ui/ma_data       needs misaligned accesses in hardware, which this core does not have
+  FAIL rv32mi/breakpoint   needs trigger CSRs, which this core does not have
+  FAIL rv32mi/pmpaddr      assumes physical memory protection, which this core does not have
+
+Random lockstep against an independent instruction-set model (the harness is not in this repository)
+  default, seeds 700000..700399, 700500..700899: 12,000,000 instructions, 0 mismatches
+  compact, seeds 800000..800399, 800500..800899: 12,000,000 instructions, 0 mismatches
+  compact with 2-bit tags, so that false hits of the target buffer are frequent, seeds 900000..900099: 1,000,000 instructions, 0 mismatches
+
+Planted: ECALL, EBREAK, MRET and WFI with a non-zero rd or rs1 field were executed
+  FOUND by the lockstep at seed 1
+
+Repository test scripts: 3 of 3 in both configurations; default also with Verilator 5.020 and GCC 13.2

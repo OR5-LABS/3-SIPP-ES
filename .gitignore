@@ -12,7 +12,7 @@ __pycache__/
 *.pyc
 *~
 
-# Synced from MIST-ES/.gitignore
+# Python, synthesis and documentation outputs
 programs/build/*.hex
 programs/build/*.bin
 programs/build/*.elf
@@ -22,16 +22,6 @@ yosys*.log
 .pytest_cache/
 site/
 .cache/
-docs/architecture.md
-docs/bus-integration.md
-docs/csrs.md
-docs/debug.md
-docs/fpga.md
-docs/isa.md
-docs/memory-map.md
-docs/privilege-and-security.md
-docs/traps-and-interrupts.md
-docs/verification.md
 .vscode/
 .idea/
 *.swp

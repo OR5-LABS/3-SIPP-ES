@@ -177,16 +177,7 @@ AMD Vivado 2023.2, `xc7a100tcsg324-1`, full build of the benchmark design at RTL
 | Main | 5.036 | 14.2.0 (architecture tests: 15.2.0) | all other tests of this report | as listed |
 | Versions of the GitHub workflow | 5.020 | 13.2 | repository regression, default configuration, commit `41bd99e` | 3 / 3 scripts |
 
-## 14. Errors found and fixed
-
-| Error | Found or shown by | Fixed in |
-| :--- | :--- | :--- |
-| A refused load wrote its destination register | `build_edge.sh` | `3ba84d9` |
-| The instruction that writes `minstret` counted itself | `riscv-tests` (`rv32mi/instret_overflow`) | `3ba84d9` |
-| Count of `minstret` next to multiplies and divides; undefined load, store, `JALR` and custom codes | random programs; directed tests added | `4eb2428` |
-| `ECALL`, `EBREAK`, `MRET`, `WFI` with register fields executed | random programs, `undef_system` | `acaa860` |
-
-## 15. Reproducing the results
+## 14. Reproducing the results
 
 ```bash
 ./run_tests.sh                                  # repository regression

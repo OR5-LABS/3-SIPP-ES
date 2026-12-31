@@ -58,8 +58,8 @@ Requirements: Verilator 5, Python 3, and a RISC-V GCC. Scripts look for `riscv-n
 
 ## Vendored dependencies
 
-- `shared/three_sipp_esr/rtl/` is a copy of an older 3-SIPP-ESR. This core uses its package, register file and immediate generator.
-- Common test programs, linker script and `bin2hex.py` of the family are in `shared/sw/`.
+- `shared/three_sipp_esr/rtl/` holds the units that this core shares with 3-SIPP-ESR: package, register file, CSR file, compressed-instruction expander and immediate generator.
+- `shared/sw/` holds the linker script and `bin2hex.py`.
 
 ## The OR5 family
 

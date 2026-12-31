@@ -1,6 +1,5 @@
 // ============================================================================
-// three_sipp_esr_pkg.sv — shared types & constants, from an older 3-SIPP-ESR
-// (RV32IM, 5-stage in-order, machine mode).
+// three_sipp_esr_pkg.sv — types and constants shared by several OR5 cores.
 // ============================================================================
 `ifndef THREE_SIPP_ESR_PKG_SV
 `define THREE_SIPP_ESR_PKG_SV

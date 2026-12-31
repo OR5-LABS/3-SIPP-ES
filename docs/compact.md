@@ -67,15 +67,9 @@ Synthesis only (Vivado 2023.2, `arty_top` at 100 MHz, LUTs of the core), scores 
 | `COMPACT=1, DOT_DSP=0` | 3,102 | 275 | 4 | - | - |
 | `COMPACT=1, BTB_BITS=6` (half the BTB) | - | - | - | 1.704 | 3.725 |
 
-An earlier form of `DOT_DSP`, which also let the adders behind the products move into DSP blocks,
-gave 2,737 LUTs in synthesis (9 DSP blocks) and 2,768 LUTs at 101.1 MHz in quick place and route.
-It was dropped because its slowest path ran through those blocks.
-
 ## Checks
 
-Default (`COMPACT=0`), at commit `bf5b694`: the synthesised netlist has the same registers, memories, DSP blocks and
-outputs as commit `f42b572`, each fed by the same logic (6,117 cells, 1,782 end points compared,
-0 different). 400,000 random instructions in lockstep and all repository tests pass.
+Default (`COMPACT=0`), at commit `bf5b694`: 400,000 random instructions in lockstep and all repository tests pass.
 
 Compact (`COMPACT=1`), in simulation, at commit `acaa860`:
 

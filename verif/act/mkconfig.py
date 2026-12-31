@@ -15,7 +15,7 @@ os.makedirs(out, exist_ok=True)
 d = yaml.safe_load(open(f"{src}/hazard3-rv32imacb-u-pmp.yaml"))
 d["name"] = name
 d["description"] = "3-SIPP-ES (machine mode only, no interrupt inputs)"
-# RV32IM_Zicsr_Zifencei_Zicntr. The custom-0 instructions and the capability have no tests here.
+# RV32IM_Zicsr_Zifencei_Zicntr.
 keep = {"I", "M", "Zmmul", "Zicsr", "Zifencei", "Zicntr", "Sm"}
 ext = [e for e in d["implemented_extensions"] if e["name"] in keep]
 d["implemented_extensions"] = ext

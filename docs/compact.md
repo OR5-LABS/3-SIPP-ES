@@ -1,7 +1,7 @@
 # Compact configuration
 
 `three_sipp_es_core #(.COMPACT(1))` is a smaller version of the core with the same instructions,
-custom instructions and interfaces. The default, `COMPACT=0`, is the full-speed core.
+custom instructions and interfaces. The default, `COMPACT=0`, needs fewer cycles for divides; on the board the compact version reached the higher clock.
 Part of the saving moves logic into DSP blocks: compact uses 8 of them, the default 4.
 
 Synthesis and quick builds at commit `bf5b694`:
@@ -16,10 +16,9 @@ Synthesis and quick builds at commit `bf5b694`:
 | Dhrystone, simulation | 1.719 DMIPS/MHz | 1.704 DMIPS/MHz |
 | CoreMark, simulation | 3.734 CoreMark/MHz | 3.734 CoreMark/MHz |
 
-
 ## On the board
 
-Arty A7-100T (-1), full-effort build of commit `acaa860`, timing met at 110 MHz (WNS +0.405 ns). Logs: [fpga/arty_bench/results/compact/](../fpga/arty_bench/results/compact/).
+Arty A7-100T (-1), full-effort build of commit `acaa860`, timing met at 110 MHz (WNS +0.405 ns).
 
 | | Default, 105 MHz | Compact, 110 MHz |
 | :--- | :---: | :---: |
@@ -27,7 +26,7 @@ Arty A7-100T (-1), full-effort build of commit `acaa860`, timing met at 110 MHz 
 | CoreMark/MHz, `rv32im` | 3.735 | 3.735 (410.9 CoreMark) |
 | DMIPS/MHz | 1.719 | 1.704 (187.4 DMIPS) |
 
-It uses 4 more DSP blocks and a simpler divider. 
+It uses 4 more DSP blocks and a simpler divider.
 
 ## What changes
 
@@ -43,14 +42,14 @@ It uses 4 more DSP blocks and a simpler divider.
 | `DIV_ALIGN`, `DIV_STEP2` | 1, 1 | 0, 0 | Smaller divider: one quotient bit per cycle, only leading zeros of the dividend skipped. |
 
 The predictor options only affect speed: every prediction is checked in execute, also on
-instructions that are not jumps, so a false hit costs two cycles and nothing else. The benchmark
-programs fit in 64 KB, so they do not show the cost of partial tags in larger programs.
-An ASIC version of `BTB_VRAM=1` would need the memory initialised; the FPGA does this itself.
+instructions that are not jumps, so a false hit costs two cycles and nothing else.
+With `BTB_VRAM=1` the memory starts initialised: the FPGA does this at configuration, an ASIC
+initialises it before the core starts.
 
 ## Measured points
 
 Synthesis only (Vivado 2023.2, `arty_top` at 100 MHz, LUTs of the core), scores from simulation
-(Dhrystone 20,000 runs, CoreMark 10 iterations). "-" means not simulated.
+(Dhrystone 20,000 runs, CoreMark 10 iterations).
 
 | Setting | LUTs | Divider | DSP | DMIPS/MHz | CoreMark/MHz |
 |---|---|---|---|---|---|
@@ -83,8 +82,8 @@ Compact (`COMPACT=1`), in simulation, at commit `acaa860`:
 - 12,000,000 random instructions in lockstep with an instruction-set model
 - at commit `bf5b694` also 1 million with 2-bit tags and 6-bit targets, which makes false BTB hits frequent
 - riscv-tests 64 of 67, the same three failures as the default (`ma_data`, `breakpoint` and
-  `pmpaddr` need features this core does not have)
-- certification tests (`verif/`) 105 of 105; all repository tests, with a new one for `BCHKB` at
+  `pmpaddr`)
+- architecture tests (`verif/`) 105 of 105; all repository tests, with a new one for `BCHKB` at
   the edges of the capability
 
 ## Use

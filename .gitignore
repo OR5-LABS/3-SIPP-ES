@@ -57,3 +57,6 @@ compliance/
 
 # benchmark simulation sources (not build output)
 !fpga/arty_bench/sim/
+
+# Output of test and benchmark runs
+results/

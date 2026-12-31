@@ -1,4 +1,4 @@
-// tb_three_sipp_es.sv — flagship SoC testbench for 3-SIPP-ES (Verilator / Icarus)
+// tb_three_sipp_es.sv — SoC testbench for 3-SIPP-ES (Verilator / Icarus)
 `timescale 1ns/1ps
 module tb_three_sipp_es;
   logic clk = 1'b0; always #5 clk = ~clk;

@@ -3,8 +3,7 @@
 //
 // Drop-in for three_sipp_esr_regfile (same read/write ports) that protects every GPR
 // with a SECDED(39,32) Hamming code: single-bit storage errors are CORRECTED on
-// read, double-bit errors are DETECTED (flagged uncorrectable). This is the
-// register-file ECC hardening OpenTitan's Ibex ships as a fault countermeasure.
+// read, double-bit errors are DETECTED (flagged uncorrectable).
 //
 //   ecc_cerr : a single-bit error was corrected on a read this cycle
 //   ecc_uerr : a double-bit (uncorrectable) error was detected on a read

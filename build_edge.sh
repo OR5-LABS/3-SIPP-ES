@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ============================================================================
-# 3-SIPP-ES flagship SoC edge-case smoke driver (Verilator).
+# 3-SIPP-ES SoC edge-case smoke driver (Verilator).
 #   ./build_edge.sh
 #
-# Compiles with Verilator 5.020 and runs edge smoke test with check_run.
+# Compiles with Verilator and runs edge smoke test with check_run.
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -44,9 +44,9 @@ mkdir -p sim programs/build
 "$OBJCOPY" -O binary -j .text programs/build/three_sipp_es_edge.elf programs/build/three_sipp_es_edge.bin
 python3 shared/sw/bin2hex.py programs/build/three_sipp_es_edge.bin programs/build/three_sipp_es_edge.hex
 
-echo "Building 3-SIPP-ES flagship SoC (edge)..."
+echo "Building 3-SIPP-ES SoC (edge)..."
 $VERILATOR -I"$G" -I"$R" --Mdir sim -o tb_three_sipp_es \
   "${CELLS[@]}" "${CORE[@]}" tb/tb_three_sipp_es.sv
 
-echo "Running 3-SIPP-ES flagship EDGE smoke..."
+echo "Running 3-SIPP-ES edge-case smoke..."
 check_run edge '^\[TB\] PASS$' sim/tb_three_sipp_es +IMEM="$(pwd)/programs/build/three_sipp_es_edge.hex"

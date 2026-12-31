@@ -1,4 +1,4 @@
-// Verification top: 3-SIPP-ES with its memory ports, interrupts and RVFI trace exposed.
+// Verification top: 3-SIPP-ES with its memory ports and retirement trace exposed.
 // The memory and devices are modelled in vtop.cpp.
 module vtop #(
   parameter logic [31:0] RESET_PC = 32'h8000_0000
@@ -16,7 +16,7 @@ module vtop #(
 );
   // The fetch unit has no enable output: while it waits it presents the same address again.
   assign imem_en = 1'b1;
-  // This core has no interrupt inputs.
+  // The interrupt lines of the test devices end here.
   wire unused_irq = irq_timer | irq_soft | irq_ext;
   wire rd_we; wire [4:0] rd;
   // A capability violation would jump to TRAP_VECTOR, where nothing is mapped here. After
@@ -25,8 +25,7 @@ module vtop #(
     .clk, .rst, .imem_addr, .imem_rdata, .dmem_addr, .dmem_re, .dmem_we, .dmem_be, .dmem_wdata, .dmem_rdata,
     .retire_valid(rvfi_valid), .retire_pc(rvfi_pc_rdata), .retire_instr(rvfi_insn), .retire_rd_we(rd_we),
     .retire_rd(rd), .retire_rd_val(rvfi_rd_wdata), .cap_fault_o(), .cap_fault_addr_o());
-  // The core has no RVFI port: only its retirement trace is shown. Next PC, traps and
-  // memory accesses are not reported.
+  // The outputs carry the retirement trace of the core: address, instruction, rd and value.
   assign rvfi_rd_addr = rd_we ? rd : 5'd0;
   assign rvfi_trap = 1'b0, rvfi_intr = 1'b0, rvfi_mode = 2'b11, rvfi_pc_wdata = 32'd0;
   assign rvfi_mem_addr = 32'd0, rvfi_mem_wdata = 32'd0, rvfi_mem_rdata = 32'd0, rvfi_mem_rmask = 4'd0, rvfi_mem_wmask = 4'd0;

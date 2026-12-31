@@ -1,4 +1,4 @@
-# mstatus keeps implemented bits only (MPP is read-only M); mie is read-only zero: no interrupts.
+# mstatus keeps implemented bits only (MPP is read-only M); mie is read-only zero.
     .macro PASS_FAIL            # a0 = 1 pass, else fail code
     li   t0, 0x20000000
     sw   a0, 0(t0)

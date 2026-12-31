@@ -21,7 +21,7 @@
 //
 // The capability {base, len} bounds every load and store. A violation suppresses the
 // access and jumps to TRAP_VECTOR; it has priority over a misaligned-address trap and
-// does not touch the machine-mode trap CSRs. Machine mode only; no interrupts.
+// does not touch the machine-mode trap CSRs. Machine mode.
 // ============================================================================
 `include "three_sipp_esr_pkg.sv"
 
@@ -211,7 +211,7 @@ module three_sipp_es_core
   wire w_wr = w_valid && w_we;
   wire b_wr = b_valid && b_we;
   // Does W (m) or B (n) hold the newest value of rs1 / rs2? Decided one cycle ahead, from
-  // the instruction being fetched (no compressed code in this core, so it is imem_rdata),
+  // the instruction being fetched (always 32 bits, so it is imem_rdata),
   // or from the one in X while that waits. An instruction that traps in X still sets m*:
   // the one behind it is flushed, so nobody uses it.
   logic      m1, m2, n1, n2;
@@ -375,7 +375,7 @@ module three_sipp_es_core
                           ((funct3[1:0] == 2'd2 && ls_off != 2'b00) || (funct3[1:0] == 2'd1 && ls_off[0]));
 
   // ==========================================================================
-  // X : machine-mode CSRs and traps (no U/S mode, no PMP, no interrupts).
+  // X : machine-mode CSRs and traps.
   // MPP is hardwired to M and mtvec to direct mode.
   // ==========================================================================
   localparam logic [11:0] CSR_MIMPID = 12'hF13, CSR_CYCLE = 12'hC00, CSR_INSTRET = 12'hC02,
@@ -391,7 +391,7 @@ module three_sipp_es_core
     unique case (csr_num)
       CSR_MSTATUS  : csr_rnow = {19'd0, 2'b11, 3'd0, mst_mpie, 3'd0, mst_mie, 3'd0};
       CSR_MISA     : csr_rnow = MISA;
-      CSR_MIE      : csr_rnow = 32'd0;                       // no interrupt inputs: read-only zero
+      CSR_MIE      : csr_rnow = 32'd0;                       // read-only zero
       CSR_MTVEC    : csr_rnow = mtvec_r;
       CSR_MSCRATCH : csr_rnow = mscratch_r;
       CSR_MEPC     : csr_rnow = mepc_r;
@@ -682,6 +682,6 @@ module three_sipp_es_core
   assign retire_rd_we  = rf_we;
   assign retire_rd     = rf_wa;
   assign retire_rd_val = rf_wd;
-  // no debug support in this core
+  // debug controls of the common pipeline code, tied off
   assign dbg_mode = 1'b0; assign dbg_freeze = 1'b0; assign dbg_resume = 1'b0; assign dpc = '0;
 endmodule

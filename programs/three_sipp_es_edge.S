@@ -1,5 +1,5 @@
 # ============================================================================
-# three_sipp_es_edge.S — EDGE-CASE verification for the OR5 FLAGSHIP.
+# three_sipp_es_edge.S — edge cases of the 3-SIPP-ES core.
 #   Complements three_sipp_es_smoke.S with corner cases each hand-computed
 #   against three_sipp_es_core.sv datapaths:
 #     * BSAT saturation boundaries (exact-max no-clamp, deep neg overflow,
@@ -8,7 +8,7 @@
 #     * BRED empty lane mask (sum=0) and single-lane mask (negative lane)
 #     * capability bounds fault on a LOAD (not just a store), and that a
 #       suppressed (faulting) load leaves its destination register untouched
-#     * capability word access straddling the exact end of the window (fault)
+#     * word access just past the end of the window (fault)
 #       and the last fully-in-bounds word access (no fault)
 #     * scoreboard hazard STALL: DIV long-op in flight, independent op retires,
 #       then a RAW-dependent read interlocks on the busy scoreboard
@@ -126,7 +126,7 @@ real_start:
     li   t0, 0x8000700C
     lw   t2, 0(t0)             # must NOT fault
     mv   s0, s1                # s0 = in-bounds-load fault flag (expect 0)
-    # WORD straddling the exact end: addr 0x80007010, end 0x80007014 > cap_end
+    # WORD just past the end: addr 0x80007010, end 0x80007014 > cap_end
     li   s1, 0
     la   s4, after_fault       # where the fault vector resumes
     li   t0, 0x80007010        # out of bounds by one word

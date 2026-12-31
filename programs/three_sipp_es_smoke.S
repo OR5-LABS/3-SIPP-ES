@@ -1,15 +1,15 @@
 # ============================================================================
-# three_sipp_es_smoke.S — exercises the OR5 FLAGSHIP core end-to-end:
-#   base RV32IM arithmetic, and each converged flagship capability against
+# three_sipp_es_smoke.S — smoke test of the 3-SIPP-ES core:
+#   base RV32IM arithmetic, and each custom instruction against
 #   hand-computed values. PASS = store 1 to 0x2000_0000; FAIL = store 2.
 #
-# Custom-0 (0x0B) flagship encodings (rd=x[11:7], rs1=x[19:15], rs2=x[24:20]):
+# Custom-0 (0x0B) encodings (rd=x[11:7], rs1=x[19:15], rs2=x[24:20]):
 #   BDOT    rd,rs1,rs2 : funct3=0 funct7=0  (int8x4 signed fused dot-product)
 #   BSAT    rd,rs1,rs2 : funct3=0 funct7=1  (saturating signed 32-bit add)
 #   BSETBND rd,rs1,rs2 : funct3=1 funct7=0  (cap_base<=rs1, cap_len<=rs2)
 #   BCHKB   rd,rs1     : funct3=1 funct7=1  (rd<=1 if rs1 in bounds)
 #   BRED    rd,rs1,rs2 : funct3=2           (masked int8x4 lane-reduce sum)
-#   BMAC    rd,rs1,rs2 : funct3=3           (rd += rs1*rs2, multi-cycle)
+#   BMAC    rd,rs1,rs2 : funct3=3           (rd += rs1*rs2, result after two more cycles)
 # We hand-assemble these with .word using a small macro convention.
 # ============================================================================
     .section .text.init, "ax"
@@ -129,18 +129,17 @@ real_start:
     li   a0, 2
     bne  a3, a0, fail
 
-    # ================= (a) BMAC + scoreboard =================
-    # BMAC: rd += rs1*rs2 (multi-cycle). a4 = 1000; a4 += 7*11 = 1077.
-    # While BMAC is in flight, an INDEPENDENT add (t2 = 5+6=11) must retire
-    # out of order relative to the long op -> exercises the scoreboard.
+    # ================= (a) BMAC and a dependent read =================
+    # BMAC: rd += rs1*rs2. a4 = 1000; a4 += 7*11 = 1077. An independent add
+    # follows; the read of a4 behind it must wait for the result.
     li   a4, 1000
     li   a1, 7
     li   a2, 11
-    BMAC x_a4, x_a1, x_a2      # a4 = 1000 + 77 = 1077 (long op)
-    add  t2, t0, t1            # independent op issues under the scoreboard
+    BMAC x_a4, x_a1, x_a2      # a4 = 1000 + 77 = 1077
+    add  t2, t0, t1            # independent instruction
     li   a0, 1077
-    bne  a4, a0, fail          # reading a4 here interlocks on the scoreboard
-    # chain a second BMAC that DEPENDS on a4 (RAW through the scoreboard)
+    bne  a4, a0, fail          # waits for a4
+    # chain a second BMAC that DEPENDS on a4 (accumulator bypass)
     BMAC x_a4, x_a1, x_a2      # a4 = 1077 + 77 = 1154
     li   a0, 1154
     bne  a4, a0, fail
@@ -177,7 +176,7 @@ cap_after_fault:
     li   a0, 1
     bne  s1, a0, fail
     # widen the capability back to all memory (so the verify-load below and later
-    # PQC MMIO are in bounds; while narrow, even reading 0x80007040 would fault)
+    # demonstration MMIO are in bounds; while narrow, even reading 0x80007040 would fault)
     li   a1, 0
     li   a2, 0xFFFFFFFF
     BSETBND x_a0, x_a1, x_a2
@@ -186,22 +185,22 @@ cap_after_fault:
     lw   t2, 0(t0)
     bnez t2, fail
 
-    # ================= (e) PQC MMIO (TRNG / capid / sponge) =================
-    li   t0, 0x10000000        # PQC base
-    # capability / ID register
+    # ================= (e) demonstration MMIO (LFSR / ID / mixing register) =================
+    li   t0, 0x10000000        # base address
+    # ID register
     lw   t1, 4(t0)
     li   t2, 0x42520001
     bne  t1, t2, fail
-    # TRNG: two consecutive reads must differ
+    # LFSR: two consecutive reads must differ
     lw   a0, 0(t0)
     lw   a1, 0(t0)
     beq  a0, a1, fail
-    # sponge digest must change after an absorb
-    sw   zero, 12(t0)          # reset sponge to IV
-    lw   a2, 8(t0)             # digest == IV
+    # the mixing register must change after a write
+    sw   zero, 12(t0)          # set the start value
+    lw   a2, 8(t0)             # start value
     li   a3, 0x11111111
-    sw   a3, 8(t0)             # absorb
-    lw   a4, 8(t0)             # new digest
+    sw   a3, 8(t0)             # mix in a word
+    lw   a4, 8(t0)             # new value
     beq  a4, a2, fail
 
     # ================= all checks passed =================

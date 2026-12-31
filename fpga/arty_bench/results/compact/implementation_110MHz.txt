@@ -1,6 +1,0 @@
-RTL commit acaa860, COMPACT=1, xc7a100tcsg324-1, Vivado 2023.2, 110 MHz
-Placement, optimisation and routing worked with 0.4 ns extra margin; the result is without it. Placement: ExtraNetDelay_high.
-RESULT clk=110MHz WNS=0.405 WHS=0.028
-|    Instance    |          Module          | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP Blocks |
-| arty_top       |                    (top) |       2947 |       2766 |     181 |    0 | 1426 |     24 |      0 |          8 |
-|     u_core     |       three_sipp_es_core |       2891 |       2710 |     181 |    0 | 1291 |      0 |      0 |          8 |

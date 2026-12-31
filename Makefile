@@ -1,5 +1,5 @@
 # ============================================================================
-# 3-SIPP-ES Top-Level Makefile (matching 3-SIPP-ES structure)
+# 3-SIPP-ES Makefile: shortcuts for the test scripts
 # ============================================================================
 
 SHELL := /usr/bin/env bash

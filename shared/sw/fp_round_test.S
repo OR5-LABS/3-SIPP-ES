@@ -1,6 +1,5 @@
 // fp_round_test.S — directed, self-checking test of MIST-FE's RV32F DYNAMIC
-// ROUNDING MODES and the reserved-mode illegal trap. The FPU rounding logic
-// itself is proven exhaustively by the golden vectors; this checks the *core
+// ROUNDING MODES and the reserved-mode illegal trap. This checks the *core
 // integration*: that the instruction rm field reaches the FPU, that rm=DYN
 // resolves via the frm CSR, and that a reserved rm raises an illegal trap.
 // Writes 1 to tohost on PASS, else the failing test number (>=2).

@@ -1,9 +1,6 @@
 // ============================================================================
-// three_sipp_esr_pkg.sv — Shared types & constants for the Three-SIPP-ESR RV32IM core.
-//
-// Three-SIPP-ESR is the clean, golden-co-simulated reference
-// member of the OR5 RISC-V family. RV32IM, 5-stage in-order, machine-mode.
-// Authored from scratch as the family's verified baseline.
+// three_sipp_esr_pkg.sv — shared types & constants, from an older 3-SIPP-ESR
+// (RV32IM, 5-stage in-order, machine mode).
 // ============================================================================
 `ifndef THREE_SIPP_ESR_PKG_SV
 `define THREE_SIPP_ESR_PKG_SV

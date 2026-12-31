@@ -1,8 +1,7 @@
-# Certification tests for 3-SIPP-ES
+# Architecture tests for 3-SIPP-ES
 
-Runs the RISC-V Architectural Certification Tests on the RTL in simulation. The tests check
-themselves; their expected values come from the Sail reference model. They are directed tests,
-not a full verification. Results are in `results/`, each with the commit it belongs to.
+Runs the RISC-V Architectural Certification Tests (`riscv-arch-test`) on the RTL in simulation. The tests check
+themselves; their expected values come from the Sail reference model. They are directed tests.
 
 | Path | Purpose |
 |---|---|
@@ -10,7 +9,7 @@ not a full verification. Results are in `results/`, each with the commit it belo
 | `act/mkconfig.py` | Describes the core to the test suite: the list of its architectural choices |
 | `act/run.sh` | Runs every compiled test and counts the results |
 
-The suite itself is not copied here. Needed: riscv-arch-test
+The suite comes from its own repository. Needed: riscv-arch-test
 `ff048d2af0f435591255c37d2cd07a2f4b2b7c26` with its Python packages in an active virtual
 environment, the Sail RISC-V model 0.17.1, GCC 15 and Verilator. `$W` is a work directory on a
 file system that can execute files, `$ACT` the riscv-arch-test checkout.

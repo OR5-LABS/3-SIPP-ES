@@ -1,14 +1,13 @@
 // ============================================================================
-// three_sipp_es_soc.sv — SoC top for the OR5 FLAGSHIP core.
+// three_sipp_es_soc.sv — small SoC around 3-SIPP-ES for simulation.
 //
-// Wraps three_sipp_es_core with IMEM, DRAM, a tohost sink, and a PQC/entropy MMIO
-// block: a pseudo-random LFSR with a fixed seed (NOT an entropy source: its sequence is
-// the same after every reset, never derive keys from it), an ID register and a 32-bit
-// mixing register (a demonstration, not SHA-3 and not cryptographic).
+// Wraps three_sipp_es_core with IMEM, DRAM, a tohost sink, and a demonstration MMIO
+// block: a pseudo-random LFSR with a fixed seed (the same sequence after every reset, for
+// demonstration, not for keys), an ID register and a 32-bit mixing register.
 //
 // Address map (family-consistent):
 //   IMEM   @ 0x0000_0000   (also holds the cap-fault trap vector @ 0x04)
-//   PQC    @ 0x1000_0000   LFSR / ID / mixing register
+//   demo   @ 0x1000_0000   LFSR / ID / mixing register (parameter PQC_BASE)
 //   tohost @ 0x2000_0000   (store 1 = PASS)
 //   DRAM   @ 0x8000_0000
 // ============================================================================
@@ -72,12 +71,12 @@ module three_sipp_es_soc
   // ==========================================================================
   // demonstration MMIO block  (base 0x1000_0000)
   //   +0x00 R  lfsr     — next pseudo-random word (fixed seed after reset)
-  //   +0x04 R  capid    — 0x42520001 ("BR" v1): advertises the flagship RoT
-  //   +0x08 W  hashin   — absorb a word into the sponge mix
-  //   +0x08 R  hashout  — squeeze the current digest word
-  //   +0x0C W  hashrst  — write to reset the sponge to the IV
+  //   +0x04 R  capid    — 0x42520001, a fixed identification value
+  //   +0x08 W  hashin   — mix a word into the mixing register
+  //   +0x08 R  hashout  — read the mixing register
+  //   +0x0C W  hashrst  — write to set the mixing register to its start value
   // ==========================================================================
-  localparam logic [31:0] CAP_ID    = 32'h4252_0001;   // "BR" + version 1
+  localparam logic [31:0] CAP_ID    = 32'h4252_0001;   // fixed value
   localparam logic [31:0] SPONGE_IV = 32'h6A09_E667;
   logic [31:0] trng_state;
   logic [31:0] sponge;

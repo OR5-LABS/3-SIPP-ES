@@ -1,5 +1,5 @@
 // ============================================================================
-// three_sipp_esr_uart.sv -- Three-SIPP-ESR-owned 8-N-1 UART (console).
+// three_sipp_esr_uart.sv -- 3-SIPP-ESR-owned 8-N-1 UART (console).
 //
 // Word-addressed register map (the SoC presents word-aligned CPU accesses):
 //   0x0 W : tx data byte (writing pushes the byte to the TX shift register)

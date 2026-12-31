@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ============================================================================
-# 3-SIPP-ES flagship SoC build & smoke driver (Verilator).
+# 3-SIPP-ES SoC build & smoke driver (Verilator).
 #   ./build.sh [sim|clean]
 #
-# Compiles with Verilator 5.020 and runs smoke test with check_run.
+# Compiles with Verilator and runs smoke test with check_run.
 # ============================================================================
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -51,9 +51,9 @@ mkdir -p sim programs/build
 "$OBJCOPY" -O binary -j .text programs/build/three_sipp_es_smoke.elf programs/build/three_sipp_es_smoke.bin
 python3 shared/sw/bin2hex.py programs/build/three_sipp_es_smoke.bin programs/build/three_sipp_es_smoke.hex
 
-echo "Building 3-SIPP-ES flagship SoC (Verilator)..."
+echo "Building 3-SIPP-ES SoC (Verilator)..."
 $VERILATOR -I"$G" -I"$R" --Mdir sim -o tb_three_sipp_es \
   "${CELLS[@]}" "${CORE[@]}" tb/tb_three_sipp_es.sv
 
-echo "Running 3-SIPP-ES flagship smoke..."
+echo "Running 3-SIPP-ES smoke..."
 check_run smoke '^\[TB\] PASS$' sim/tb_three_sipp_es +IMEM="$(pwd)/programs/build/three_sipp_es_smoke.hex"

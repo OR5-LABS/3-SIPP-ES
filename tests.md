@@ -2,7 +2,7 @@
 
 ## 1. Summary
 
-- **Tested RTL:** commit `acaa860`; the RTL of the published version is identical in every line of code
+- **Tested RTL:** commit `acaa860`; the RTL of the core in the published version is identical in every line of code
 - **Configurations:** default, and compact (`COMPACT=1`)
 - **Tools:** Verilator 5.036, GCC 14.2.0, Sail RISC-V model 0.17.1, Yosys 0.72+120, Vivado 2023.2
 
